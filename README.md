@@ -47,7 +47,7 @@ Our goal is to turn ideas into meaningful digital solutions through collaboratio
 
 | Details | Description |
 |---|---|
-| Project | [Project Name] |
+| Project | Hospital Sumut |
 | Course | Web Semantic |
 | Team | Kelompok 1 |
 | Institution | Universitas Sumatera Utara |
@@ -114,7 +114,7 @@ Every contribution matters — from planning and writing code to testing, docume
 
 ### Built with ☕, curiosity, and collaboration.
 
-**KELOMPOK 9 · UNIVERSITAS SUMATERA UTARA**
+**KELOMPOK 1 · UNIVERSITAS SUMATERA UTARA**
 
 *Together, we learn. Together, we build. Together, we grow.*
 
