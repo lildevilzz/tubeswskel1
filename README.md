@@ -9,7 +9,7 @@
 
 <br>
 
-![Team](https://img.shields.io/badge/Team-Kelompok%209-7C3AED?style=for-the-badge)
+![Team](https://img.shields.io/badge/Team-Kelompok%201-7C3AED?style=for-the-badge)
 ![Members](https://img.shields.io/badge/Members-5-2563EB?style=for-the-badge)
 ![Status](https://img.shields.io/badge/Status-In%20Development-F59E0B?style=for-the-badge)
 
