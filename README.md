@@ -1,58 +1,121 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+<div align="center">
 
-## About Laravel
+# 👩🏻‍💻 KELOMPOK 1 
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+### Web Semantic — Universitas Sumatera Utara
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+*Collaborating, Building, and Growing Together.*
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+<br>
 
-## Learning Laravel
+![Team](https://img.shields.io/badge/Team-Kelompok%209-7C3AED?style=for-the-badge)
+![Members](https://img.shields.io/badge/Members-5-2563EB?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-In%20Development-F59E0B?style=for-the-badge)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+</div>
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+---
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## ✦ About Us
 
-## Agentic Development
+We are **Kelompok 1**, a team of five students from the Faculty of Computer Science and Information Technology, Universitas Sumatera Utara.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+This repository serves as our collaborative workspace for developing projects, documenting our progress, and managing coursework throughout the Web Semantic course.
 
-```bash
-composer require laravel/boost --dev
+Our goal is to turn ideas into meaningful digital solutions through collaboration, creativity, and continuous learning.
 
-php artisan boost:install
+## 👥 Our Team
+
+| No. | Name | Student ID | Role |
+|:---:|---|:---:|---|
+| 01 | Ratu Sabrina Turnip | `251402018` | Team Member |
+| 02 | Nadhira Ameera Sheeren Nasution | `251402039` | Team Member |
+| 03 | **Danielle Sugeharto** | `251402051` | **Project Manager** |
+| 04 | Audrey Syantika | `251402074` | Team Member |
+| 05 | Gracia Tri Ergladys Simatupang | `251402103` | Team Member |
+
+## 🚀 Our Project
+
+<div align="center">
+
+### [Project Name]
+
+*Building something meaningful, one commit at a time.*
+
+</div>
+
+| Details | Description |
+|---|---|
+| Project | [Project Name] |
+| Course | Web Semantic |
+| Team | Kelompok 1 |
+| Institution | Universitas Sumatera Utara |
+| Status | In Development |
+
+### Overview
+
+[Write a brief description of the project, its purpose, the problem it addresses, and the solution being developed.]
+
+## 🛠️ Tech Stack
+
+Technologies and tools used throughout the development process.
+
+<div align="center">
+
+![PHP](https://img.shields.io/badge/PHP-777BB4?style=flat-square&logo=php&logoColor=white)
+![Laravel](https://img.shields.io/badge/Laravel-FF2D20?style=flat-square&logo=laravel&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
+![Git](https://img.shields.io/badge/Git-F05032?style=flat-square&logo=git&logoColor=white)
+![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white)
+
+</div>
+
+> The technology stack may be updated as the project evolves.
+
+## 📂 Repository Structure
+
+```text
+tubeswskel1/
+├── README.md
+├── app/
+├── database/
+├── public/
+├── resources/
+├── routes/
+├── tests/
+├── composer.json
+└── package.json
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+*The directory structure may change as development progresses.*
 
-## Contributing
+## 📌 Roles & Responsibilities
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+| Role | Responsibility |
+|---|---|
+| Project Manager | Coordinates the team, manages task distribution, monitors progress, and ensures project milestones are met. |
+| Team Members | Contribute to research, design, implementation, testing, and documentation according to assigned tasks. |
 
-## Code of Conduct
+## 📖 Documentation
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Project documentation, design references, development notes, and implementation details will be maintained in this repository as the project progresses.
 
-## Security Vulnerabilities
+## 🤝 Collaboration
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+We believe great projects are built through teamwork, open communication, and shared responsibility.
 
-## License
+Every contribution matters — from planning and writing code to testing, documenting, and refining our ideas.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+---
+
+<div align="center">
+
+### Built with ☕, curiosity, and collaboration.
+
+**KELOMPOK 9 · UNIVERSITAS SUMATERA UTARA**
+
+*Together, we learn. Together, we build. Together, we grow.*
+
+</div>
