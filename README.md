@@ -114,7 +114,7 @@ Every contribution matters — from planning and writing code to testing, docume
 
 ### Built with ☕, curiosity, and collaboration.
 
-**KELOMPOK 1 · UNIVERSITAS SUMATERA UTARA**
+**KELOMPOK 1 · WEB SEMANTIK - C 25**
 
 *Together, we learn. Together, we build. Together, we grow.*
 
