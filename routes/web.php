@@ -3,6 +3,9 @@
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\FusekiController;
+
+Route::get('/test-fuseki', [FusekiController::class, 'testQuery']);
 
 Route::get('/', function () {
     return view('home');
