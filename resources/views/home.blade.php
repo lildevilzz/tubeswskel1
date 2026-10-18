@@ -3,7 +3,7 @@
 @section('title', 'SUMUTCARE')
 
 @section('content')
-<section class="relative h-[calc(100vh-4rem)] min-h-[34rem] overflow-hidden bg-[#2a2f9e]">
+<section class="relative h-[calc(100vh-4rem)] min-h-[34rem] bg-[#2a2f9e]">
     {{-- foto background --}}
     <img src="{{ asset('images/background.jpg') }}" alt="" class="absolute inset-0 h-full w-full object-cover object-[center_20%]">
 
@@ -21,17 +21,41 @@
         </p>
 
         {{-- tiga filter --}}
-        <div class="mt-4 flex gap-5">
-            @foreach ([['Lokasi', 'semua'], ['Rumah Sakit', 'semua'], ['Spesialisasi', 'semua']] as [$label, $value])
-                <button class="flex w-56 items-center justify-between rounded-full bg-white px-5 py-2.5 text-left">
-                    <span>
-                        <span class="block font-serif text-base font-bold leading-tight">{{ $label }}</span>
-                        <span class="block text-xs">{{ $value }}</span>
-                    </span>
-                    <svg class="h-3.5 w-3.5 text-brand" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z"/></svg>
-                </button>
-            @endforeach
+@php
+    $filters = [
+        ['label' => 'Lokasi', 'items' => config('sumutcare.kabkota')],
+        ['label' => 'Rumah Sakit', 'items' => config('sumutcare.rumah_sakit')],
+        ['label' => 'Spesialisasi', 'items' => config('sumutcare.spesialis')],
+    ];
+@endphp
+
+<div class="mt-4 flex gap-5">
+    @foreach ($filters as $filter)
+        <div class="relative" data-filter>
+            <button type="button" data-filter-toggle aria-expanded="false"
+                    class="group flex w-56 items-center justify-between rounded-full bg-white px-5 py-2.5 text-left">
+                <span>
+                    <span class="block font-serif text-base font-bold leading-tight">{{ $filter['label'] }}</span>
+                    <span data-filter-value class="block max-w-36 truncate text-xs">semua</span>
+                </span>
+                <svg class="h-3.5 w-3.5 text-brand transition group-aria-expanded:rotate-180" viewBox="0 0 20 20" fill="currentColor"><path d="M5 7l5 6 5-6z"/></svg>
+            </button>
+
+            <div data-filter-panel
+                 class="hidden absolute left-0 top-full z-30 mt-2 max-h-56 w-72 overflow-y-auto rounded-2xl bg-white p-2 shadow-2xl">
+                <button type="button" data-filter-option="semua"
+                        class="block w-full rounded-md px-3 py-2 text-left text-sm font-bold hover:bg-sky/10">Semua</button>
+
+                @forelse ($filter['items'] as $item)
+                    <button type="button" data-filter-option="{{ $item }}"
+                            class="block w-full rounded-md px-3 py-2 text-left text-sm font-bold hover:bg-sky/10">{{ $item }}</button>
+                @empty
+                    <p class="px-3 py-2 text-sm text-gray-500">Data belum tersedia</p>
+                @endforelse
+            </div>
         </div>
+    @endforeach
+</div>
 
         {{-- search bar --}}
         <div class="mt-4 flex items-center rounded-full bg-white py-1.5 pl-8 pr-1.5">
