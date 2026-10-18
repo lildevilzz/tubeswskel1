@@ -1,0 +1,69 @@
+@extends('layouts.app')
+
+@section('title', $rs['nama'].' - SUMUTCARE')
+
+@section('content')
+<main class="mx-auto max-w-7xl px-10 py-10">
+    <a href="{{ route('rumah-sakit.index') }}" class="text-sm font-semibold text-brand hover:underline">
+        &larr; Kembali ke daftar rumah sakit
+    </a>
+
+    <div class="mt-6 grid gap-10 lg:grid-cols-[1fr_1.2fr]">
+
+        {{-- foto --}}
+        <img src="{{ $rs['foto'] }}" alt="{{ $rs['nama'] }}"
+             referrerpolicy="no-referrer"
+             onerror="this.onerror=null;this.src='{{ asset('images/logo.png') }}';this.className='h-96 w-full rounded-2xl bg-gray-100 object-contain p-20'"
+             class="h-96 w-full rounded-2xl bg-gray-100 object-cover lg:h-[28rem]">
+
+        {{-- info --}}
+        <section>
+            <h1 class="text-4xl font-bold leading-tight">{{ $rs['nama'] }}</h1>
+
+            <p class="mt-5 text-justify leading-relaxed text-gray-500">
+                {{ $rs['deskripsi'] ?? 'Deskripsi rumah sakit belum tersedia.' }}
+            </p>
+
+            <h2 class="mt-8 text-lg font-bold">Informasi dan Kontak</h2>
+
+            <ul class="mt-4 space-y-3">
+                <li class="flex items-start gap-3">
+                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.500a2.500 2.500 0 0 1 0 5z"/></svg>
+                    <span>{{ $rs['alamat'] ?? 'Alamat belum tersedia' }}</span>
+                </li>
+                <li class="flex items-start gap-3">
+                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="currentColor"><path d="M6.600 10.800a15 15 0 0 0 6.600 6.600l2.200-2.200a1 1 0 0 1 1-.25 11 11 0 0 0 3.500.56 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1c0 1.200.2 2.400.56 3.500a1 1 0 0 1-.25 1z"/></svg>
+                    <span>{{ $rs['telepon'] ?? 'Telepon belum tersedia' }}</span>
+                </li>
+                <li class="flex items-start gap-3">
+                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm8 7 8-5H4l8 5zm0 2L4 8v10h16V8l-8 5z"/></svg>
+                    <span>{{ $rs['email'] ?? 'Email belum tersedia' }}</span>
+                </li>
+                <li class="flex items-start gap-3">
+                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                    @isset($rs['website'])
+                        <a href="{{ $rs['website'] }}" target="_blank" rel="noopener" class="text-brand hover:underline">{{ $rs['website'] }}</a>
+                    @else
+                        <span>Website belum tersedia</span>
+                    @endisset
+                </li>
+            </ul>
+
+            <div class="mt-8 flex flex-wrap gap-4">
+                <a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($rs['nama'].' Sumatera Utara') }}"
+                   target="_blank" rel="noopener"
+                   class="rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:opacity-90">
+                    Cek Lokasi
+                </a>
+
+                @isset($rs['telepon'])
+                    <a href="tel:{{ preg_replace('/[^0-9+]/', '', $rs['telepon']) }}"
+                       class="rounded-lg border border-brand px-6 py-3 font-semibold text-brand hover:bg-brand/5">
+                        Informasi Pendaftaran
+                    </a>
+                @endisset
+            </div>
+        </section>
+    </div>
+</main>
+@endsection
