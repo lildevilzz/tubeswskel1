@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'jena' => [
+        'sparql_endpoint' => env('JENA_SPARQL_ENDPOINT'),
+    ],
+
 ];
