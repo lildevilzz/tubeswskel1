@@ -11,36 +11,49 @@ class RumahSakitController extends Controller
     private function gabungkanFoto(array $dataFuseki): array
     {
         $path = public_path('data/rs_foto.json');
-
-        $json = is_file($path)
-            ? file_get_contents($path)
-            : '[]';
-
-        $daftarFoto = json_decode($json, true) ?? [];
-
-        $dataFoto = collect($daftarFoto)->keyBy('id');
+        $json = is_file($path) ? file_get_contents($path) : '[]';
+        $dataFoto = collect(json_decode($json, true) ?? [])->keyBy('id');
 
         return collect($dataFuseki)
             ->map(function ($rs) use ($dataFoto) {
-                $foto = $dataFoto->get($rs['id']);
-
-                $rs['foto'] = $foto['foto']
-                    ?? asset('images/logo.png');
-
+                $rs['foto'] = $dataFoto->get($rs['id'])['foto'] ?? asset('images/logo.png');
                 return $rs;
             })
             ->all();
     }
 
+    /** Beranda: kirim opsi dropdown (dari Fuseki) ke view home. */
+    public function beranda(RSSemantic $semantic)
+    {
+        try {
+            $opsi = $semantic->opsiFilter();
+        } catch (\Throwable $e) {
+            report($e);   // Fuseki mati -> beranda tetap tampil, dropdown kosong
+            $opsi = [];
+        }
+
+        return view('home', compact('opsi'));
+    }
+
     public function index(Request $request, RSSemantic $semantic)
     {
-        $q = trim((string) $request->query('q', ''));
+        $filter = [
+            'q'            => trim((string) $request->query('q', '')),
+            'nama'         => (string) $request->query('nama', ''),
+            'lokasi'       => (string) $request->query('lokasi', ''),
+            'jenis'        => (string) $request->query('jenis', ''),
+            'tipe'         => (string) $request->query('tipe', ''),
+            'kepemilikan'  => (string) $request->query('kepemilikan', ''),
+            'layanan'      => trim((string) $request->query('layanan', '')),
+            'asuransi'     => (string) $request->query('asuransi', ''),
+            'bpjs'         => $request->boolean('bpjs'),
+        ];
 
-        // Ambil data utama dari Fuseki.
-        $data = $semantic->cari($q);
+        $q = $filter['q'];
+        $adaFilter = collect($filter)->filter()->isNotEmpty();
 
-        // Gabungkan foto dari JSON lokal.
-        $data = $this->gabungkanFoto($data);
+        $data = $this->gabungkanFoto($semantic->cari($filter));
+        $opsi = $semantic->opsiFilter();
 
         $perPage = 12;
         $page = LengthAwarePaginator::resolveCurrentPage();
@@ -50,29 +63,18 @@ class RumahSakitController extends Controller
             count($data),
             $perPage,
             $page,
-            [
-                'path' => $request->url(),
-                'query' => $request->query(),
-            ]
+            ['path' => $request->url(), 'query' => $request->query()]
         );
 
-        return view(
-            'rumah-sakit.index',
-            compact('rumahSakit', 'q')
-        );
+        return view('rumah-sakit.index', compact('rumahSakit', 'q', 'filter', 'opsi', 'adaFilter'));
     }
 
     public function show(string $id, RSSemantic $semantic)
     {
-        // Cari rumah sakit dari Fuseki.
-        $data = $semantic->cari();
-
-        // Gabungkan foto dari JSON sebelum mencari detail.
-        $data = $this->gabungkanFoto($data);
-
-        $rs = collect($data)->firstWhere('id', $id);
-
+        $rs = $semantic->temukan($id);
         abort_if(!$rs, 404);
+
+        [$rs] = $this->gabungkanFoto([$rs]);
 
         return view('rumah-sakit.show', compact('rs'));
     }
