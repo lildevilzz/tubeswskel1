@@ -1,6 +1,12 @@
 @php
     $spesialis = config('sumutcare.spesialis');
-    $kabkota = config('sumutcare.kabkota');
+
+    try {
+        $kabkota = app(\App\Services\RSSemantic::class)->opsiFilter()['lokasi'] ?? [];
+    } catch (\Throwable $e) {
+        report($e);
+        $kabkota = [];
+    }
 @endphp
 
 <header class="relative z-50 flex h-16 items-center justify-between bg-white px-10">
@@ -49,15 +55,18 @@
         <h2 class="font-serif text-3xl font-semibold">Kabupaten atau Kota</h2>
 
         <div class="mt-6 grid grid-flow-col grid-rows-11 gap-x-10">
-            @foreach ($kabkota as $item)
-                <a href="#" class="flex items-center justify-between gap-4 rounded-md px-3 py-1.5 text-sm font-bold hover:bg-sky/10">
+            @forelse ($kabkota as $item)
+                <a href="{{ route('rumah-sakit.index', ['lokasi' => $item]) }}"
+                   class="flex items-center justify-between gap-4 rounded-md px-3 py-1.5 text-sm font-bold hover:bg-sky/10">
                     <span>{{ $item }}</span>
                     <svg class="h-4 w-4 shrink-0 text-sky" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M7 4l6 6-6 6"/></svg>
                 </a>
-            @endforeach
+            @empty
+                <p class="px-3 py-2 text-sm text-gray-500">Data belum tersedia</p>
+            @endforelse
         </div>
 
-        <a href="/rumah-sakit" class="mt-6 inline-flex items-center gap-3 font-semibold text-sky">
+        <a href="{{ route('rumah-sakit.index') }}" class="mt-6 inline-flex items-center gap-3 font-semibold text-sky">
             Lihat Semua Rumah Sakit
             <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
         </a>
