@@ -13,10 +13,35 @@ class RSSemantic
     private const P_LAYANAN  = 'rs:menyediakanLayanan';
     private const P_ASURANSI = 'rs:asuransiRekanan';
 
+    private const STOPWORD = ['rumah','sakit','rs','di','yang','dan','dengan','untuk',
+                          'kota','kab','kabupaten','kec','kecamatan','cari'];
+
+    private const PRA_FRASA = [          // frasa -> padanan di data
+        'cuci darah'         => 'hemodialisa',
+        'unit gawat darurat' => 'gawat darurat',
+        'rsud'               => 'umum daerah',
+    ];
+
+    private const SINONIM = [            // kata user -> kata yang ada di label data
+        'igd' => ['gawat darurat'], 'ugd' => ['gawat darurat'], 'emergency' => ['gawat darurat'],
+        'cardiac' => ['jantung'], 'kardiologi' => ['jantung'],
+        'kandungan' => ['obstetri','ginekologi'], 'obgyn' => ['obstetri','ginekologi'],
+        'bersalin' => ['obstetri','kia'], 'hemodialisa' => ['dialisis'],
+        'kanker' => ['onkologi','radioterapi'], 'tht' => ['telinga hidung tenggorok'],
+        'icu' => ['intensif'], 'neurologi' => ['saraf'], 'pediatri' => ['anak'],
+        'psikiatri' => ['jiwa'], 'ortopedi' => ['orthopedi'],
+    ];
+
     /** Ambil semua RS (di-cache supaya index & show tidak query berulang). */
+    private ?array $memo = null;
+
     public function semua(): array
     {
-        return Cache::remember('rs_sumut_semua', now()->addMinutes(10), fn () => $this->ambilDariFuseki());
+        return $this->memo ??= Cache::remember(
+            'rs_sumut_semua',
+            now()->addHours(6),
+            fn () => $this->ambilDariFuseki()
+        );
     }
 
     /**
@@ -29,15 +54,32 @@ class RSSemantic
 
         $q = trim((string) ($filter['q'] ?? ''));
         if ($q !== '') {
-            $data = $data->filter(function ($rs) use ($q) {
-                $teks = implode(' ', [
+            $kata = preg_split('/\s+/u', mb_strtolower($q), -1, PREG_SPLIT_NO_EMPTY);
+
+            // kata umum dibuang, hampir semua RS cocok dengannya
+            $kata = array_values(array_diff($kata, ['rumah', 'sakit', 'rs', 'di', 'yang', 'dan']));
+
+            // kata "bpjs" diubah jadi filter BPJS (cek flag + asuransi rekanan)
+            if (in_array('bpjs', $kata, true)) {
+                $filter['bpjs'] = true;
+                $kata = array_values(array_diff($kata, ['bpjs']));
+            }
+
+            // semua kata sisa harus ada di teks RS (AND), urutan bebas
+            $data = $data->filter(function ($rs) use ($kata) {
+                $teks = mb_strtolower(implode(' ', [
                     $rs['nama'], $rs['alamat'], $rs['lokasi'], $rs['kecamatan'],
                     $rs['kelurahan'], $rs['jenisRS'], $rs['tipeRS'], $rs['kepemilikan'],
                     implode(' ', $rs['layanan']),
                     implode(' ', $rs['asuransi']),
-                ]);
+                ]));
 
-                return mb_stripos($teks, $q) !== false;
+                foreach ($kata as $k) {
+                    if (mb_strpos($teks, $k) === false) {
+                        return false;
+                    }
+                }
+                return true;
             });
         }
 
@@ -101,6 +143,49 @@ class RSSemantic
         return trim(preg_replace('/\s+/u', ' ', $t));
     }
 
+    private function parseQuery(string $q): array
+    {
+        $q = mb_strtolower($q);
+        foreach (self::PRA_FRASA as $dari => $ke) {
+            $q = str_replace($dari, $ke, $q);
+        }
+        $kata = array_diff(preg_split('/[\s,.\/]+/u', $q, -1, PREG_SPLIT_NO_EMPTY), self::STOPWORD);
+
+        return array_map(
+            fn ($k) => array_values(array_unique(array_merge([$k], self::SINONIM[$k] ?? []))),
+            array_values($kata)
+        );
+    }
+
+        /** 0 = tidak cocok. Semua kata harus ketemu; bobot tergantung di bidang mana ketemunya. */
+    private function skor(array $rs, array $grup): int
+    {
+        $bidang = [
+            5 => [$rs['nama']],
+            4 => [$rs['lokasi']],
+            3 => [$rs['kecamatan'], $rs['kelurahan'], $rs['alamat']],
+            2 => [$rs['jenisRS'], $rs['tipeRS'], $rs['kepemilikan']],
+            1 => [implode(' ', $rs['layanan']), implode(' ', $rs['asuransi'])],
+        ];
+        $bidang = array_map(fn ($t) => mb_strtolower(implode(' ', array_filter($t))), $bidang);
+
+        $total = 0;
+        foreach ($grup as $varian) {
+            $terbaik = 0;
+            foreach ($bidang as $bobot => $teks) {
+                foreach ($varian as $v) {
+                    if (mb_strpos($teks, $v) !== false) {
+                        $terbaik = max($terbaik, $bobot);
+                    }
+                }
+            }
+            if ($terbaik === 0) {
+                return 0;                 // satu kata nggak ketemu -> RS dibuang
+            }
+            $total += $terbaik;
+        }
+        return $total;
+    }
     // ------------------------------------------------------------------
 
     /** Sub-select multi-nilai -> 1 kolom, dipisah "|" (hindari baris dobel). */
