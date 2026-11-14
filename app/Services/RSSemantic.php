@@ -216,7 +216,7 @@ class RSSemantic
                 ?id ?nama ?alamat ?telepon ?email
                 ?website ?kecamatan ?kelurahan
                 ?kabKota ?kepemilikan ?jenisRS ?tipeRS
-                ?mapsUrl ?menerimaBPJS
+                ?mapsUrl ?menerimaBPJS ?kodeSarana
                 ?layanan ?asuransi
             WHERE {
                 ?id a rs:RumahSakit ;
@@ -228,6 +228,7 @@ class RSSemantic
                 OPTIONAL { ?id rs:website ?website }
                 OPTIONAL { ?id rs:kecamatan ?kecamatan }
                 OPTIONAL { ?id rs:kelurahan ?kelurahan }
+                OPTIONAL { ?id rs:kodeSarana ?kodeSarana }
 
                 OPTIONAL {
                     ?id rs:kabKota ?kota .
@@ -277,6 +278,7 @@ class RSSemantic
 
                 return [
                     'id'           => basename(parse_url($uri, PHP_URL_PATH) ?: $uri),
+                    'kodeSarana'   => $value('kodeSarana'),
                     'uri'          => $uri,
                     'nama'         => $value('nama') ?? '',
                     'alamat'       => $value('alamat'),

@@ -1,6 +1,8 @@
 <?php
 
 namespace App\Http\Controllers;
+use App\Services\SIRANAPService;
+use App\Services\RoomService;
 
 use App\Services\RSSemantic;
 use Illuminate\Http\Request;
@@ -69,13 +71,32 @@ class RumahSakitController extends Controller
         return view('rumah-sakit.index', compact('rumahSakit', 'q', 'filter', 'opsi', 'adaFilter'));
     }
 
-    public function show(string $id, RSSemantic $semantic)
-    {
+    public function show( string $id, RSSemantic $semantic, SIRANAPService $siranap) {
         $rs = $semantic->temukan($id);
+
         abort_if(!$rs, 404);
 
         [$rs] = $this->gabungkanFoto([$rs]);
 
-        return view('rumah-sakit.show', compact('rs'));
+        $kamar = [];
+        $errorKamar = null;
+
+        if (!empty($rs['kodeSarana'])) {
+            try {
+                $kamar = $siranap->ambilKetersediaan(
+                    $rs['kodeSarana']
+                );
+            } catch (\Throwable $e) {
+                report($e);
+                $errorKamar = 'Data kamar belum dapat dimuat.';
+            }
+        } else {
+            $errorKamar = 'Kode rumah sakit belum tersedia.';
+        }
+
+        return view(
+            'rumah-sakit.show',
+            compact('rs', 'kamar', 'errorKamar')
+        );
     }
 }

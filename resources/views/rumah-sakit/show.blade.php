@@ -65,5 +65,118 @@
             </div>
         </section>
     </div>
+
+
+    {{-- KETERSEDIAAN TEMPAT TIDUR --}}
+    <section class="mt-14">
+
+        <div class="flex flex-wrap items-center justify-between gap-3 mt-5">
+            <h2 class="text-2xl font-bold">
+                Ketersediaan Tempat Tidur
+            </h2>
+        </div>
+
+        @if($errorKamar)
+
+            <div class="mt-5 rounded-xl bg-yellow-50 p-5 text-yellow-800">
+                {{ $errorKamar }}
+            </div>
+
+        @elseif(count($kamar) > 0)
+
+            @php
+                $totalBed = collect($kamar)->sum('total');
+                $totalKosong = collect($kamar)->sum('kosong');
+                $totalTerisi = collect($kamar)->sum('terisi');
+            @endphp
+
+            {{-- Ringkasan --}}
+            <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+
+                <div class="rounded-xl bg-blue-50 p-5">
+                    <p class="text-sm text-blue-700">Total Tempat Tidur</p>
+                    <p class="mt-2 text-3xl font-bold text-blue-800">
+                        {{ $totalBed }}
+                    </p>
+                </div>
+
+                <div class="rounded-xl bg-green-50 p-5">
+                    <p class="text-sm text-green-700">Tempat Tidur Kosong</p>
+                    <p class="mt-2 text-3xl font-bold text-green-700">
+                        {{ $totalKosong }}
+                    </p>
+                </div>
+
+                <div class="rounded-xl bg-red-50 p-5">
+                    <p class="text-sm text-red-700">Tempat Tidur Terisi</p>
+                    <p class="mt-2 text-3xl font-bold text-red-700">
+                        {{ $totalTerisi }}
+                    </p>
+                </div>
+
+            </div>
+
+            {{-- Detail kategori kamar --}}
+            <div class="mt-7 overflow-x-auto rounded-xl border border-gray-200">
+
+                <table class="w-full text-left text-sm">
+
+                    <thead class="bg-gray-50 text-gray-600">
+                        <tr>
+                            <th class="px-5 py-4">Jenis Kamar</th>
+                            <th class="px-5 py-4 text-center">Total</th>
+                            <th class="px-5 py-4 text-center">Terisi</th>
+                            <th class="px-5 py-4 text-center">Kosong</th>
+                            <th class="px-5 py-4">Update</th>
+                        </tr>
+                    </thead>
+
+                    <tbody class="divide-y divide-gray-100">
+
+                        @foreach($kamar as $item)
+
+                            <tr>
+                                <td class="px-5 py-4 font-semibold">
+                                    {{ $item['kategori'] }}
+                                </td>
+
+                                <td class="px-5 py-4 text-center">
+                                    {{ $item['total'] }}
+                                </td>
+
+                                <td class="px-5 py-4 text-center">
+                                    {{ $item['terisi'] }}
+                                </td>
+
+                                <td class="px-5 py-4 text-center">
+                                    <span class="font-bold
+                                        {{ $item['kosong'] > 0
+                                            ? 'text-green-600'
+                                            : 'text-red-600' }}">
+                                        {{ $item['kosong'] }}
+                                    </span>
+                                </td>
+
+                                <td class="px-5 py-4 text-gray-500">
+                                    {{ $item['update'] ?? '-' }}
+                                </td>
+                            </tr>
+
+                        @endforeach
+
+                    </tbody>
+                </table>
+            </div>
+
+        @else
+
+            <div class="mt-5 rounded-xl bg-gray-50 p-6 text-center text-gray-500">
+                Data ketersediaan tempat tidur belum tersedia.
+            </div>
+
+        @endif
+
+    </section>
+
 </main>
 @endsection
