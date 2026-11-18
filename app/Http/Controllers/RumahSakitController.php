@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Services\RSSemantic;
+use App\Services\WikidataService;
 use App\Services\SIRANAPService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 class RumahSakitController extends Controller
@@ -80,7 +82,7 @@ class RumahSakitController extends Controller
     }
 
     /** Detail rumah sakit menggunakan query SPARQL khusus halaman show. */
-    public function show(string $id, RSSemantic $semantic, SIRANAPService $siranap)
+    public function show(string $id, RSSemantic $semantic, SIRANAPService $siranap, WikidataService $wikidata)
     {
         $rs = $semantic->temukan($id);
 
@@ -102,6 +104,20 @@ class RumahSakitController extends Controller
             $errorKamar = 'Kode rumah sakit belum tersedia.';
         }
 
-        return view('rumah-sakit.show', compact('rs', 'kamar', 'errorKamar'));
-    }
+        $infoKota = null;
+        if (!empty($rs['lokasi'])) {
+            try {
+                $infoKota = $wikidata->infoWilayah($rs['lokasi']);
+            } catch (\Throwable $e) {
+                report($e);   // kalau gagal, bagian ini hilang tapi halaman tetap jalan
+            }
+        }
+
+        $jumlahRsWilayah = !empty($rs['lokasi'])
+        ? count($semantic->cariHalaman(['lokasi' => $rs['lokasi']]))
+        : 0;
+
+        return view('rumah-sakit.show',
+            compact('rs', 'kamar', 'errorKamar', 'infoKota', 'jumlahRsWilayah'));
+        }
 }

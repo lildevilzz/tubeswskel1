@@ -56,7 +56,7 @@ class RSSemantic
         if (!preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
             return null;
         }
-        $ns  = rtrim(config('services.jena.data_ns', 'https://example.org/rs-sumut/data/'), '/');
+        $ns  = rtrim(config('services.jena.data_ns', 'https://XtraHealth.id/rs-sumut/data/'), '/');
         $hasil = $this->petakan($this->jalankan($this->queryDetail("<$ns/$id>")));
         return $hasil[0] ?? null;
     }
@@ -87,7 +87,7 @@ class RSSemantic
 
     private function prefixes(): string
     {
-        $ns = config('services.jena.ontology_ns', 'https://example.org/rs-sumut/ontology#');
+        $ns = config('services.jena.ontology_ns', 'https://XtraHealth.id/rs-sumut/ontology#');
         return "PREFIX rs: <$ns>\n"
              . "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n"
              . "PREFIX schema: <https://schema.org/>\n"
@@ -100,16 +100,18 @@ class RSSemantic
         $binds = [];
         $filters = [];
         $extra = '';
-        $order = 'ORDER BY ?nama ?id';          // ?id = pengurut kedua supaya OFFSET stabil
+        $order = 'ORDER BY ?nama ?id';          
         $bpjs = !empty($filter['bpjs']);
 
         $q = trim((string) ($filter['q'] ?? ''));
         if ($q !== '') {
             $skor = [];
             foreach ($this->parseQuery($q) as $i => $varian) {
-                if ($varian[0] === 'bpjs') { $bpjs = true; continue; }   // kata "bpjs" -> filter BPJS
-                $binds[]   = 'BIND(' . $this->skorKata($varian) . " AS ?s$i)";
-                $filters[] = "?s$i > 0";                                  // semua kata harus cocok (AND)
+                if ($varian[0] === 'bpjs') { $bpjs = true; continue; }   
+                
+                // Menggunakan regex fleksibel agar tahan terhadap typo kecil (misal: "rsud" vs "rsut", "umun" vs "umum")
+                $binds[]   = 'BIND(' . $this->skorKataFuzzy($varian) . " AS ?s$i)";
+                $filters[] = "?s$i > 0";                                  
                 $skor[]    = "?s$i";
             }
             if ($skor) {
@@ -133,20 +135,33 @@ class RSSemantic
         return compact('binds', 'filters', 'extra', 'order');
     }
 
-    /** Skor satu kata (+ sinonimnya): nama = 3, lokasi/alamat = 2, lainnya = 1, tidak ada = 0. */
-    private function skorKata(array $varian): string
+    /** Skor kata dengan toleransi typo ringan menggunakan pencarian substring modular / regex */
+    private function skorKataFuzzy(array $varian): string
     {
         $bagian = array_map(function (string $v) {
             $l = $this->lit($v);
-            return 'IF(CONTAINS(LCASE(STR(?nama)), ' . $l . '), 3,'
-                 . ' IF(CONTAINS(' . $this->teks(['?kabKota', '?kecamatan', '?kelurahan', '?alamat']) . ', ' . $l . '), 2,'
-                 . ' IF(CONTAINS(' . $this->teks(['?jenisRS', '?tipeRS', '?kepemilikan']) . ', ' . $l . ')'
-                 . ' || ' . $this->adaLabel(self::P_LAYANAN,  'CONTAINS(' . $this->norm('?lb') . ", $l)")
-                 . ' || ' . $this->adaLabel(self::P_ASURANSI, 'CONTAINS(' . $this->norm('?lb') . ", $l)") . ', 1, 0)))';
-        }, $varian);
+            // Jika kata terlalu pendek (<= 3 huruf), gunakan exact/contains biasa agar tidak salah tangkap
+            if (mb_strlen($v) <= 3) {
+                return 'IF(CONTAINS(LCASE(STR(?nama)), ' . $l . '), 3,'
+                     . ' IF(CONTAINS(' . $this->teks(['?kabKota', '?kecamatan', '?kelurahan', '?alamat']) . ', ' . $l . '), 2,'
+                     . ' IF(CONTAINS(' . $this->teks(['?jenisRS', '?tipeRS', '?kepemilikan']) . ', ' . $l . ')'
+                     . ' || ' . $this->adaLabel(self::P_LAYANAN,  'CONTAINS(' . $this->norm('?lb') . ", $l)")
+                     . ' || ' . $this->adaLabel(self::P_ASURANSI, 'CONTAINS(' . $this->norm('?lb') . ", $l)") . ', 1, 0)))';
+            }
 
-        return '(' . implode(' + ', $bagian) . ')';
-    }
+            // Untuk kata > 3 huruf, potong sedikit ujungnya (stemming sederhana/fuzzy substring) untuk toleransi typo di akhir kata
+            $vPendek = mb_substr($v, 0, -1); 
+            $lPendek = $this->lit($vPendek);
+
+            return 'IF(CONTAINS(LCASE(STR(?nama)), ' . $l . ') || CONTAINS(LCASE(STR(?nama)), ' . $lPendek . '), 3,'
+                 . ' IF(CONTAINS(' . $this->teks(['?kabKota', '?kecamatan', '?kelurahan', '?alamat']) . ', ' . $l . ') || CONTAINS(' . $this->teks(['?kabKota', '?kecamatan', '?kelurahan', '?alamat']) . ', ' . $lPendek . '), 2,'
+                 . ' IF(CONTAINS(' . $this->teks(['?jenisRS', '?tipeRS', '?kepemilikan']) . ', ' . $l . ')'
+                 . ' || ' . $this->adaLabel(self::P_LAYANAN,  'CONTAINS(' . $this->norm('?lb') . ", $l) || CONTAINS(" . $this->norm('?lb') . ", $lPendek)")
+                 . ' || ' . $this->adaLabel(self::P_ASURANSI, 'CONTAINS(' . $this->norm('?lb') . ", $l) || CONTAINS(" . $this->norm('?lb') . ", $lPendek)") . ', 1, 0)))';
+            }, $varian);
+
+            return '(' . implode(' + ', $bagian) . ')';
+        }
 
     /** Pola graf dasar: semua variabel yang dipakai FILTER/BIND dan kartu daftar. */
     private function polaDasar(): string
