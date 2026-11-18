@@ -29,21 +29,22 @@
         </button>
     </nav>
 
-    {{-- PANEL DOKTER --}}
+{{-- PANEL DOKTER --}}
     <div id="menu-dokter" data-menu-panel
          class="hidden absolute right-10 top-full mt-2 max-h-[calc(100vh-5rem)] w-[min(60rem,calc(100vw-5rem))] overflow-y-auto rounded-2xl bg-white p-8 shadow-2xl">
         <h2 class="text-3xl font-extrabold">Dokter</h2>
 
         <div class="mt-6 grid grid-flow-col grid-rows-8 gap-x-10">
             @foreach ($spesialis as $item)
-                <a href="#" class="flex items-center justify-between gap-4 rounded-md px-3 py-2 text-sm font-bold hover:bg-sky/10">
+                <a href="{{ route('dokter.index', ['spesialisasi' => $item]) }}"
+                   class="flex items-center justify-between gap-4 rounded-md px-3 py-2 text-sm font-bold hover:bg-sky/10">
                     <span>{{ $item }}</span>
                     <svg class="h-4 w-4 shrink-0 text-sky" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M7 4l6 6-6 6"/></svg>
                 </a>
             @endforeach
         </div>
 
-        <a href="#" class="mt-6 inline-flex items-center gap-3 font-semibold text-sky">
+        <a href="{{ route('dokter.index') }}" class="mt-6 inline-flex items-center gap-3 font-semibold text-sky">
             Lihat Semua Dokter
             <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
         </a>
