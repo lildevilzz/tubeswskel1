@@ -37,8 +37,8 @@ return [
 
     'jena' => [
         'sparql_endpoint' => env('JENA_SPARQL_ENDPOINT'),
-        'ontology_ns'     => env('JENA_ONTOLOGY_NS', 'https://example.org/rs-sumut/ontology#'),
-        'data_ns'         => env('JENA_DATA_NS', 'https://example.org/rs-sumut/data/'),
+        'ontology_ns'     => env('JENA_ONTOLOGY_NS', 'https://XtraHealth.id/rs-sumut/ontology#'),
+        'data_ns'         => env('JENA_DATA_NS', 'https://XtraHealth.id/rs-sumut/data/'),
         'cache_menit'     => env('JENA_CACHE_MENIT', 10),
     ],
 

@@ -20,5 +20,3 @@ Route::get('/test-fuseki', [FusekiController::class,'testQuery']);
 Route::get('/rumah-sakit', [RumahSakitController::class, 'index'])->name('rumah-sakit.index');
 
 Route::get('/rumah-sakit/{id}', [RumahSakitController::class, 'show'])->name('rumah-sakit.show');
-
-
