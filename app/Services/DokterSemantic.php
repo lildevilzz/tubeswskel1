@@ -40,7 +40,7 @@ class DokterSemantic
         if (!preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
             return null;
         }
-        $ns  = rtrim(config('services.jena.data_ns', 'https://example.org/rs-sumut/data/'), '/');
+        $ns  = rtrim(config('services.jena.data_ns', 'https://XtraHealth.id/rs-sumut/data/'), '/');
         $iri = "<$ns/$id>";
 
         $hasil = $this->petakan($this->jalankan($this->queryDetail($iri)));
@@ -59,7 +59,7 @@ class DokterSemantic
         if (!preg_match('/^[A-Za-z0-9_-]+$/', $rsId)) {
             return [];
         }
-        $ns = rtrim(config('services.jena.data_ns', 'https://example.org/rs-sumut/data/'), '/');
+        $ns = rtrim(config('services.jena.data_ns', 'https://XtraHealth.id/rs-sumut/data/'), '/');
 
         $query = $this->prefixes() . '
             SELECT DISTINCT ?id ?nama ?spesialisasi ?subspesialisasi ?jadwalText ?rsId ?rsNama ?kabKota
@@ -125,7 +125,7 @@ class DokterSemantic
 
     private function prefixes(): string
     {
-        $ns = config('services.jena.ontology_ns', 'https://example.org/rs-sumut/ontology#');
+        $ns = config('services.jena.ontology_ns', 'https://XtraHealth.id/rs-sumut/ontology#');
         return "PREFIX rs: <$ns>\n"
              . "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n"
              . "PREFIX schema: <https://schema.org/>\n";

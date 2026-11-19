@@ -5,6 +5,18 @@ namespace App\Services;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
+/**
+ * Pencarian rumah sakit di SPARQL (Apache Jena Fuseki).
+ *
+ * Gaya pencarian:
+ *   1. Keyword dibersihkan di PHP: huruf kecil, buang tanda baca, rapikan spasi,
+ *      kompres huruf berulang ("siloaam" -> "siloam"), "jl"/"jln" -> "jalan".
+ *   2. Di SPARQL, tiap bidang dibuat versi "_norm"-nya lewat BIND dengan
+ *      normalisasi yang sama (?nama_norm, ?alamat_norm, ?lokasi_norm, ?profil_norm).
+ *   3. Tiap kata dicocokkan dengan REGEX ke semua bidang (OR antar bidang),
+ *      dan semua kata harus ketemu (AND antar kata).
+ *   4. FILTER hanya dibuat kalau user mengisi kata kunci (opsional).
+ */
 class RSSemantic
 {
     private const P_LAYANAN  = 'rs:menyediakanLayanan';
@@ -94,30 +106,26 @@ class RSSemantic
              . "PREFIX geo: <http://www.w3.org/2003/01/geo/wgs84_pos#>\n";
     }
 
-    /** Input user -> BIND skor + FILTER. Dipakai bersama oleh query data dan query COUNT. */
+    /** Input user -> BIND _norm + FILTER regex. Dipakai bersama oleh query data dan query COUNT. */
     private function kondisi(array $filter): array
     {
-        $binds = [];
+        $binds   = [];
         $filters = [];
-        $extra = '';
-        $order = 'ORDER BY ?nama ?id';          
-        $bpjs = !empty($filter['bpjs']);
+        $order   = 'ORDER BY ?nama ?id';
+        $bpjs    = !empty($filter['bpjs']);
 
         $q = trim((string) ($filter['q'] ?? ''));
         if ($q !== '') {
-            $skor = [];
-            foreach ($this->parseQuery($q) as $i => $varian) {
-                if ($varian[0] === 'bpjs') { $bpjs = true; continue; }   
-                
-                // Menggunakan regex fleksibel agar tahan terhadap typo kecil (misal: "rsud" vs "rsut", "umun" vs "umum")
-                $binds[]   = 'BIND(' . $this->skorKataFuzzy($varian) . " AS ?s$i)";
-                $filters[] = "?s$i > 0";                                  
-                $skor[]    = "?s$i";
+            $tokenFilters = [];
+            foreach ($this->parseQuery($q) as $varian) {
+                if ($varian[0] === 'bpjs') { $bpjs = true; continue; }
+                $tokenFilters[] = $this->filterToken($varian);
             }
-            if ($skor) {
-                $binds[] = 'BIND(' . implode(' + ', $skor) . ' AS ?skor)';
-                $extra   = ' ?skor';
-                $order   = 'ORDER BY DESC(?skor) ?nama ?id';
+
+            // OPSIONAL: BIND dan FILTER hanya dibuat kalau ada kata yang dicari
+            if ($tokenFilters) {
+                $binds     = $this->bindNorm();
+                $filters[] = '(' . implode(' && ', $tokenFilters) . ')';   // AND antar kata
             }
         }
 
@@ -132,36 +140,42 @@ class RSSemantic
                 . $this->adaLabel(self::P_ASURANSI, 'CONTAINS(LCASE(STR(?lb)), "bpjs kesehatan")') . ')';
         }
 
-        return compact('binds', 'filters', 'extra', 'order');
+        return ['binds' => $binds, 'filters' => $filters, 'extra' => '', 'order' => $order];
     }
 
-    /** Skor kata dengan toleransi typo ringan menggunakan pencarian substring modular / regex */
-    private function skorKataFuzzy(array $varian): string
+    /** Versi "_norm" tiap bidang: huruf kecil, tanpa tanda baca, spasi rapi, huruf berulang dikompres. */
+    private function bindNorm(): array
     {
-        $bagian = array_map(function (string $v) {
-            $l = $this->lit($v);
-            // Jika kata terlalu pendek (<= 3 huruf), gunakan exact/contains biasa agar tidak salah tangkap
-            if (mb_strlen($v) <= 3) {
-                return 'IF(CONTAINS(LCASE(STR(?nama)), ' . $l . '), 3,'
-                     . ' IF(CONTAINS(' . $this->teks(['?kabKota', '?kecamatan', '?kelurahan', '?alamat']) . ', ' . $l . '), 2,'
-                     . ' IF(CONTAINS(' . $this->teks(['?jenisRS', '?tipeRS', '?kepemilikan']) . ', ' . $l . ')'
-                     . ' || ' . $this->adaLabel(self::P_LAYANAN,  'CONTAINS(' . $this->norm('?lb') . ", $l)")
-                     . ' || ' . $this->adaLabel(self::P_ASURANSI, 'CONTAINS(' . $this->norm('?lb') . ", $l)") . ', 1, 0)))';
+        return [
+            'BIND(' . $this->normSparql('COALESCE(STR(?nama), "")') . ' AS ?nama_norm)',
+            'BIND(' . $this->normSparql('COALESCE(STR(?alamat), "")') . ' AS ?alamat_norm)',
+            'BIND(' . $this->normSparql($this->teks(['?kabKota', '?kecamatan', '?kelurahan'])) . ' AS ?lokasi_norm)',
+            'BIND(' . $this->normSparql($this->teks(['?jenisRS', '?tipeRS', '?kepemilikan'])) . ' AS ?profil_norm)',
+        ];
+    }
+
+    /**
+     * Satu kata (beserta sinonimnya) -> ( regex(bidang1) || regex(bidang2) || ... )
+     * Layanan dan asuransi bernilai banyak, jadi dicek lewat EXISTS.
+     */
+    private function filterToken(array $varian): string
+    {
+        $atau = [];
+
+        foreach ($varian as $v) {
+            $p = $this->lit($v);
+
+            foreach (['?alamat_norm', '?lokasi_norm', '?nama_norm', '?profil_norm'] as $bidang) {
+                $atau[] = "REGEX($bidang, $p, \"i\")";
             }
 
-            // Untuk kata > 3 huruf, potong sedikit ujungnya (stemming sederhana/fuzzy substring) untuk toleransi typo di akhir kata
-            $vPendek = mb_substr($v, 0, -1); 
-            $lPendek = $this->lit($vPendek);
-
-            return 'IF(CONTAINS(LCASE(STR(?nama)), ' . $l . ') || CONTAINS(LCASE(STR(?nama)), ' . $lPendek . '), 3,'
-                 . ' IF(CONTAINS(' . $this->teks(['?kabKota', '?kecamatan', '?kelurahan', '?alamat']) . ', ' . $l . ') || CONTAINS(' . $this->teks(['?kabKota', '?kecamatan', '?kelurahan', '?alamat']) . ', ' . $lPendek . '), 2,'
-                 . ' IF(CONTAINS(' . $this->teks(['?jenisRS', '?tipeRS', '?kepemilikan']) . ', ' . $l . ')'
-                 . ' || ' . $this->adaLabel(self::P_LAYANAN,  'CONTAINS(' . $this->norm('?lb') . ", $l) || CONTAINS(" . $this->norm('?lb') . ", $lPendek)")
-                 . ' || ' . $this->adaLabel(self::P_ASURANSI, 'CONTAINS(' . $this->norm('?lb') . ", $l) || CONTAINS(" . $this->norm('?lb') . ", $lPendek)") . ', 1, 0)))';
-            }, $varian);
-
-            return '(' . implode(' + ', $bagian) . ')';
+            $labelNorm = $this->normSparql('STR(?lb)');
+            $atau[] = $this->adaLabel(self::P_LAYANAN,  "REGEX($labelNorm, $p, \"i\")");
+            $atau[] = $this->adaLabel(self::P_ASURANSI, "REGEX($labelNorm, $p, \"i\")");
         }
+
+        return '(' . implode(' || ', $atau) . ')';
+    }
 
     /** Pola graf dasar: semua variabel yang dipakai FILTER/BIND dan kartu daftar. */
     private function polaDasar(): string
@@ -247,6 +261,49 @@ class RSSemantic
                 }";
     }
 
+    // ============ NORMALISASI KEYWORD ============
+
+    /**
+     * Pembersihan keyword di PHP (HARUS sejajar dengan normSparql di bawah):
+     *   - huruf kecil, buang tanda baca ($ % ^ dst), rapikan spasi
+     *   - "jl" / "jln" -> "jalan"
+     *   - kompres huruf berulang: "siloaam" -> "siloam"
+     */
+    private function normKeyword(string $t): string
+    {
+        $t = mb_strtolower($t);
+        $t = preg_replace('/[^a-z0-9\s]/', ' ', $t);
+        $t = preg_replace('/\s+/', ' ', trim($t));
+        $t = preg_replace('/\b(jl|jln)\b/', 'jalan', $t);
+
+        return preg_replace('/([a-z])\1+/', '$1', $t);
+    }
+
+    /** Normalisasi yang sama, tapi dijalankan di SPARQL pada data (untuk BIND _norm). */
+    private function normSparql(string $ekspresi): string
+    {
+        return 'REPLACE(REPLACE(REPLACE(REPLACE(LCASE(' . $ekspresi . '), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1+", "$1")';
+    }
+
+    private function parseQuery(string $q): array
+    {
+        $q = mb_strtolower($q);
+        foreach (self::PRA_FRASA as $dari => $ke) {
+            $q = str_replace($dari, $ke, $q);
+        }
+
+        $q       = $this->normKeyword($q);
+        $stop    = array_map(fn ($s) => $this->normKeyword($s), self::STOPWORD);
+        $kata    = array_diff(preg_split('/\s+/', $q, -1, PREG_SPLIT_NO_EMPTY), $stop);
+
+        return array_map(function (string $k) {
+            $varian = array_merge([$k], self::SINONIM[$k] ?? []);
+
+            // sinonim juga dinormalisasi supaya sejajar dengan isi _norm
+            return array_values(array_unique(array_map(fn ($v) => $this->normKeyword($v), $varian)));
+        }, array_values($kata));
+    }
+
     // ============ UTILITAS ============
 
     private function teks(array $vars): string
@@ -273,20 +330,6 @@ class RSSemantic
     private function rapikan(string $t): string
     {
         return trim(preg_replace('/\s+/u', ' ', $t));
-    }
-
-    private function parseQuery(string $q): array
-    {
-        $q = mb_strtolower($q);
-        foreach (self::PRA_FRASA as $dari => $ke) {
-            $q = str_replace($dari, $ke, $q);
-        }
-        $kata = array_diff(preg_split('/[\s,.\/]+/u', $q, -1, PREG_SPLIT_NO_EMPTY), self::STOPWORD);
-
-        return array_map(
-            fn ($k) => array_values(array_unique(array_merge([$k], self::SINONIM[$k] ?? []))),
-            array_values($kata)
-        );
     }
 
     private function jalankan(string $query): array
@@ -334,7 +377,7 @@ class RSSemantic
                 'mapsUrl'      => $v('mapsUrl'),
                 'lat'          => $v('lat')  !== null ? (float) $v('lat')  : null,
                 'lon'          => $v('long') !== null ? (float) $v('long') : null,
-                'skor'         => $v('skor') !== null ? (int) $v('skor') : null,
+                'skor'         => null,
                 'menerimaBPJS' => $bpjs === null ? null : in_array(strtolower($bpjs), ['true', '1', 'ya', 'yes'], true),
                 'layanan'      => $list('layanan'),
                 'asuransi'     => $list('asuransi'),

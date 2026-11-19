@@ -9,8 +9,8 @@
         @yield('og')
     @else
         <meta property="og:type" content="website">
-        <meta property="og:site_name" content="SUMUTCARE">
-        <meta property="og:title" content="SUMUTCARE">
+        <meta property="og:site_name" content="XtraHealth">
+        <meta property="og:title" content="XtraHealth">
         <meta property="og:description" content="Temukan rumah sakit di seluruh Sumatera Utara">
         <meta property="og:image" content="{{ asset('images/logo.png') }}">
         <meta property="og:url" content="{{ url()->current() }}">

@@ -62,34 +62,65 @@
                 </li>
                 <li class="flex items-start gap-3">
                     <svg class="mt-0.5 h-5 w-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-                    @isset($rs['website'])
-                        <a property="url" href="{{ $rs['website'] }}" target="_blank" rel="noopener" class="text-brand hover:underline">{{ $rs['website'] }}</a>
+                    @if(!empty($rs['website']))
+                        @php
+                            $websiteUrl = preg_match('~^https?://~i', $rs['website']) 
+                                ? $rs['website'] 
+                                : 'https://' . $rs['website'];
+                        @endphp
+                        <a property="url" href="{{ $websiteUrl }}" target="_blank" rel="noopener noreferrer" class="font-medium text-brand hover:underline">
+                            Kunjungi Website RS &nearr;
+                        </a>
                     @else
-                        <span>Website belum tersedia</span>
-                    @endisset
+                        <span class="text-gray-500">Website belum tersedia</span>
+                    @endif
                 </li>
             </ul>
 
+            
+            @php
+                $pesanShare = "Haloow! Aku mau berbagi informasi rumah sakit yang mungkin berguna buat kamu.\n\n"
+                    . "🏥 " . $rs['nama'] . "\n"
+                    . "📍 " . ($rs['alamat'] ?? 'Alamat belum tersedia') . "\n\n"
+                    . "Kamu bisa melihat informasi lengkap rumah sakit ini melalui XtraHealth:\n"
+                    . url()->current() . "\n\n"
+                    . "Semoga informasinya membantu!";
+            @endphp
 
             <div class="mt-8 flex flex-wrap gap-4">
+
+                {{-- Tombol Cek Lokasi --}}
                 <a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($rs['nama'].' Sumatera Utara') }}"
-                   target="_blank" rel="noopener"
-                   class="rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:opacity-90">
+                target="_blank"
+                rel="noopener"
+                class="rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:opacity-90">
                     Cek Lokasi
                 </a>
 
-                @isset($rs['telepon'])
-                    <a href="tel:{{ preg_replace('/[^0-9+]/', '', $rs['telepon']) }}"
-                       class="rounded-lg border border-brand px-6 py-3 font-semibold text-brand hover:bg-brand/5">
-                        Informasi Pendaftaran
-                    </a>
-                @endisset
+                {{-- Tombol Bagikan WhatsApp --}}
+                <a href="https://wa.me/?text={{ urlencode($pesanShare) }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="background-color: #16a34a; color: white;"
+                class="inline-flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-semibold hover:opacity-90 transition">
+
+                    <svg xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        class="h-5 w-5">
+                        <path d="M20.52 3.48A11.8 11.8 0 0 0 12.12 0C5.57 0 .23 5.34.23 11.89c0 2.1.55 4.15 1.6 5.96L.12 24l6.3-1.65a11.9 11.9 0 0 0 5.7 1.45h.01c6.55 0 11.89-5.34 11.89-11.89 0-3.17-1.23-6.15-3.5-8.43ZM12.13 21.8a9.9 9.9 0 0 1-5.05-1.39l-.36-.21-3.74.98 1-3.65-.24-.37a9.85 9.85 0 1 1 8.39 4.64Zm5.42-7.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.47-.89-.8-1.49-1.78-1.66-2.08-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.87 1.22 3.07c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.5 1.69.64.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.08-.12-.27-.2-.57-.35Z"/>
+                    </svg>
+
+                    Bagikan Informasi RS
+                </a>
+
             </div>
+
         </section>
     </div>
 
     {{-- KETERSEDIAAN TEMPAT TIDUR --}}
-    <section class="mt-14">
+    <section class="mt-14 mb-0">
 
         <div class="flex flex-wrap items-center justify-between gap-3 mt-5">
             <h2 class="text-2xl font-bold">
@@ -200,38 +231,45 @@
     </section>
 
     @if(!empty($infoKota))
-        <section class="mt-10 rounded-2xl bg-gray-50 p-6"
-                property="containedInPlace" typeof="Place" resource="{{ $infoKota['uri'] }}">
-            <h2 class="text-lg font-bold">Layanan Kesehatan di <span property="name">{{ $rs['lokasi'] }}</span></h2>
-
-            <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div class="rounded-xl bg-white p-4">
-                    <p class="text-xs text-gray-500">Rumah sakit terdata di wilayah ini</p>
-                    <p class="mt-1 text-2xl font-bold">{{ $jumlahRsWilayah }}</p>
+        <section class="mt-8 rounded-xl border border-gray-200 bg-gray-50 p-5"
+                 property="containedInPlace" typeof="Place" resource="{{ $infoKota['uri'] }}">
+            <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                <div class="min-w-0 md:max-w-xl">
+                    <h2 class="text-base font-bold text-gray-800">
+                        Layanan Kesehatan di <span class="text-brand" property="name">{{ $rs['lokasi'] }}</span>
+                    </h2>
+                    @if($infoKota['abstrak'])
+                        <p class="mt-1 line-clamp-2 text-xs text-gray-400">
+                            {{ $infoKota['abstrak'] }}
+                        </p>
+                    @endif
                 </div>
 
-                @if($infoKota['populasi'])
-                    <div class="rounded-xl bg-white p-4">
-                        <p class="text-xs text-gray-500">Populasi wilayah</p>
-                        <p class="mt-1 text-2xl font-bold">{{ number_format($infoKota['populasi'], 0, ',', '.') }}</p>
+                <div class="flex flex-1 items-center justify-evenly divide-x divide-gray-200 rounded-lg border border-gray-200 bg-white">
+                    <div class="flex-1 px-4 py-2 text-center">
+                        <p class="text-xs text-gray-500">RS Terdata</p>
+                        <p class="text-base font-bold text-brand">{{ $jumlahRsWilayah }}</p>
                     </div>
 
-                    @if($jumlahRsWilayah > 0)
-                        <div class="rounded-xl bg-white p-4">
-                            <p class="text-xs text-gray-500">Rata-rata penduduk per rumah sakit</p>
-                            <p class="mt-1 text-2xl font-bold">{{ number_format(round($infoKota['populasi'] / $jumlahRsWilayah), 0, ',', '.') }}</p>
+                    @if($infoKota['populasi'])
+                        <div class="flex-1 px-4 py-2 text-center">
+                            <p class="text-xs text-gray-500">Populasi</p>
+                            <p class="text-base font-bold text-brand">{{ number_format($infoKota['populasi'], 0, ',', '.') }}</p>
                         </div>
+
+                        @if($jumlahRsWilayah > 0)
+                            <div class="flex-1 px-4 py-2 text-center">
+                                <p class="text-xs text-gray-500">Penduduk Per Rumah Sakit</p>
+                                <p class="text-base font-bold text-brand">{{ number_format(round($infoKota['populasi'] / $jumlahRsWilayah), 0, ',', '.') }}</p>
+                            </div>
+                        @endif
                     @endif
-                @endif
+                </div>
             </div>
 
-            @if($infoKota['abstrak'])
-                <p class="mt-4 text-sm text-gray-600">{{ $infoKota['abstrak'] }}</p>
-            @endif
-
             <p class="mt-3 text-xs text-gray-400">
-                Jumlah RS dari data SUMUTCARE (Fuseki). Populasi dan deskripsi dari
-                <a href="{{ $infoKota['uri'] }}" target="_blank" rel="noopener" class="underline">Wikidata</a>.
+                Populasi &amp; info dari
+                <a href="{{ $infoKota['uri'] }}" target="_blank" rel="noopener" class="underline hover:text-gray-600">Wikidata</a>.
             </p>
         </section>
     @endif
