@@ -113,9 +113,11 @@ class RumahSakitController extends Controller
             }
         }
 
-        $jumlahRsWilayah = !empty($rs['lokasi'])
-        ? count($semantic->cariHalaman(['lokasi' => $rs['lokasi']]))
-        : 0;
+        $hasilWilayah = !empty($rs['lokasi'])
+            ? $semantic->cariHalaman(['lokasi' => $rs['lokasi']], 1, 1)
+            : ['total' => 0];
+
+        $jumlahRsWilayah = (int) ($hasilWilayah['total'] ?? 0);
 
         return view('rumah-sakit.show',
             compact('rs', 'kamar', 'errorKamar', 'infoKota', 'jumlahRsWilayah'));
