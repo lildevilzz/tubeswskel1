@@ -1,3 +1,4 @@
+
 @extends('layouts.app')
 
 @section('title', $rs['nama'].' - SUMUTCARE')
@@ -13,231 +14,208 @@
 @endsection
 
 @section('content')
-<main class="mx-auto max-w-7xl px-10 py-10"
-      vocab="https://schema.org/"
+@php
+    $nama = $rs['nama'] ?? 'Rumah Sakit';
+    $alamat = $rs['alamat'] ?? '';
+    $lokasi = $rs['lokasi'] ?? '';
+    $lat = $rs['lat'] ?? $rs['latitude'] ?? null;
+    $lon = $rs['lon'] ?? $rs['long'] ?? $rs['longitude'] ?? null;
+    $koordinatValid = is_numeric($lat) && is_numeric($lon)
+        && (float)$lat >= -90 && (float)$lat <= 90
+        && (float)$lon >= -180 && (float)$lon <= 180;
+    $jenis = $rs['jenis'] ?? $rs['jenisRS'] ?? null;
+    $tipe = $rs['tipe'] ?? $rs['tipeRS'] ?? null;
+    $kepemilikan = $rs['kepemilikan'] ?? null;
+    $bpjs = $rs['bpjs'] ?? null;
+    $telepon = $rs['telepon'] ?? null;
+    $email = $rs['email'] ?? null;
+    $website = $rs['website'] ?? null;
+    $websiteUrl = $website ? (preg_match('~^https?://~i', $website) ? $website : 'https://'.$website) : null;
+    $telHref = $telepon ? preg_replace('/[^\d+]/', '', $telepon) : null;
+    $desc = $rs['deskripsi'] ?? null;
+    $mapsQuery = trim($nama.', '.$lokasi.', '.$alamat, ', ');
+    // Gunakan nama dan alamat RS agar Google Maps mencari tempat, bukan sekadar titik jalan.
+    $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination='.rawurlencode($mapsQuery);
+    $pesanShare = "Haloow! Aku mau berbagi informasi rumah sakit yang mungkin berguna buat kamu.\n\n"
+        ."🏥 ".$nama."\n📍 ".($alamat ?: 'Alamat belum tersedia')."\n\n"
+        ."Kamu bisa melihat informasi lengkap rumah sakit ini melalui SUMUTCARE:\n"
+        .url()->current()."\n\nSemoga informasinya membantu!";
+    $waUrl = 'https://wa.me/?text='.rawurlencode($pesanShare);
+    $bedRows = collect($kamar ?? []);
+    $bedTotal = $bedRows->sum(fn($item) => (int)($item['total'] ?? 0));
+    $bedKosong = $bedRows->sum(fn($item) => (int)($item['kosong'] ?? 0));
+    $bedTerisi = $bedRows->sum(fn($item) => (int)($item['terisi'] ?? 0));
+@endphp
+<style>
+
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
+.sc-page{font-family:Inter,system-ui,sans-serif;background:#f8fafc;color:#0f172a;min-height:75vh}.sc-page h1,.sc-page h2,.sc-page h3{font-family:'Plus Jakarta Sans',Inter,sans-serif}.sc-container{max-width:1320px;margin:auto;padding:36px 28px 80px}.sc-back{display:inline-flex;align-items:center;gap:8px;color:#5b21b6;font-weight:600;font-size:13px;text-decoration:none;margin-bottom:20px}.sc-card{background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 8px 24px -8px rgba(15,23,42,.06)}.sc-hero{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1.2fr);gap:28px;padding:24px}.sc-photo{width:100%;height:350px;object-fit:cover;border-radius:14px;background:#f1f5f9}.sc-kicker{display:inline-block;padding:7px 12px;background:#f5f3ff;color:#5b21b6;border-radius:999px;font-size:12px;font-weight:700}.sc-title{font-size:clamp(28px,3vw,39px);line-height:1.16;letter-spacing:-.035em;margin:14px 0 12px;font-weight:800}.sc-muted{color:#64748b}.sc-location{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#475569}.sc-description{font-size:14px;line-height:1.8;color:#475569;margin:18px 0}.sc-contacts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}.sc-contact{display:inline-flex;align-items:center;gap:9px;padding:11px 13px;border:1px solid #e2e8f0;border-radius:12px;font-size:13px;font-weight:600;color:#1e293b;text-decoration:none;overflow-wrap:anywhere;background:white}.sc-contact:hover{border-color:#c4b5fd;background:#faf8ff}.sc-contact svg,.sc-tab svg,.sc-btn svg{width:18px;height:18px;flex-shrink:0}.sc-btn{display:inline-flex;justify-content:center;align-items:center;gap:9px;padding:13px 18px;border-radius:12px;background:#5b21b6;color:white;font-weight:700;font-size:13px;text-decoration:none;border:1px solid #5b21b6;cursor:pointer;transition:background .18s,transform .18s}.sc-btn:hover{background:#4c1d95;transform:translateY(-1px)}.sc-btn:disabled{opacity:.6;cursor:wait}.sc-btn-outline{background:white;color:#5b21b6;border-color:#ddd6fe}.sc-btn-outline:hover{background:#f5f3ff}.sc-tabs{display:flex;gap:24px;border-bottom:1px solid #e2e8f0;margin-top:30px;overflow-x:auto}.sc-tab{display:flex;align-items:center;gap:9px;border:0;border-bottom:3px solid transparent;padding:17px 12px;background:transparent;color:#64748b;white-space:nowrap;font-size:14px;font-weight:700;cursor:pointer}.sc-tab[aria-selected=true]{border-bottom-color:#6d28d9;color:#5b21b6}.sc-panel{padding-top:24px;animation:sc-fade .22s ease-out}.sc-panel[hidden]{display:none!important}@keyframes sc-fade{from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}.sc-map-grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(275px,.85fr);gap:18px}.sc-map-shell{padding:12px}.sc-map{height:390px;border-radius:13px;background:#e9eff5;overflow:hidden}.sc-distance{padding:25px;display:flex;flex-direction:column;gap:15px}.sc-distance h2{font-size:15px;font-weight:700}.sc-distance-value{font-family:'Plus Jakarta Sans',sans-serif;font-size:clamp(30px,3.5vw,44px);font-weight:800;letter-spacing:-.04em;color:#20165d}.sc-note{font-size:12px;line-height:1.65;color:#64748b}.sc-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.sc-stat{padding:20px}.sc-stat-label{font-size:12px;color:#64748b;margin-bottom:9px}.sc-stat-value{font-size:23px;font-weight:800}.sc-table{width:100%;border-collapse:collapse;font-size:13px}.sc-table th,.sc-table td{padding:14px;text-align:left;border-bottom:1px solid #e2e8f0}.sc-table th{color:#64748b;background:#f8fafc;font-weight:600}.sc-detail{padding:26px}.sc-detail h2{font-size:20px;font-weight:800;margin-bottom:16px}.sc-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sc-fact{border:1px solid #e2e8f0;border-radius:12px;padding:14px}.sc-fact small{display:block;color:#64748b;font-size:12px;margin-bottom:7px}.sc-fact strong{font-size:14px}.sc-foot{margin-top:22px;font-size:12px;color:#64748b}.sc-map-fallback{height:100%;display:flex;align-items:center;justify-content:center;padding:22px;text-align:center;color:#64748b;font-size:14px}.sc-location-status{min-height:18px}.sc-page a:focus-visible,.sc-page button:focus-visible{outline:3px solid #c4b5fd;outline-offset:3px}@media(max-width:850px){.sc-hero,.sc-map-grid{grid-template-columns:1fr}.sc-photo{height:280px}.sc-map{height:360px}.sc-tabs{gap:6px}}@media(max-width:560px){.sc-container{padding:20px 14px 56px}.sc-hero{padding:14px;gap:16px}.sc-photo{height:230px}.sc-contacts{display:grid;grid-template-columns:1fr 1fr}.sc-contact{min-width:0}.sc-contact:last-child{grid-column:1/-1}.sc-tabs{gap:0}.sc-tab{font-size:12px;padding:15px 10px}.sc-tab svg{width:15px;height:15px}.sc-facts{grid-template-columns:1fr}.sc-map{height:310px}}
+
+@media(prefers-reduced-motion:reduce){.sc-panel{animation:none}.sc-btn{transition:none}}
+
+
+
+/* Refined SUMUTCARE layout: readable, spacious and genuinely data-driven */
+
+.sc-page{font-size:15px}.sc-hero{gap:34px;padding:30px;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr)}.sc-description{font-size:15px}.sc-contact{font-size:13px;padding:12px 15px}.sc-whatsapp,.sc-whatsapp:hover{background:#079b61!important;border-color:#079b61!important;color:#fff!important;box-shadow:0 5px 12px rgba(7,155,97,.12)}.sc-whatsapp:hover{background:#078451!important}.sc-whatsapp span{font-size:10px}.sc-tabs{gap:20px}.sc-tab{font-size:14px;text-decoration:none;transition:color .18s}.sc-tab:hover{color:#5b21b6}.sc-count{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:4px 9px;color:#047857;font-size:11px}.sc-section-heading{font-family:'Plus Jakarta Sans',sans-serif;font-size:21px;font-weight:800;letter-spacing:-.025em;margin:0 0 16px}.sc-panel{scroll-margin-top:90px;padding-top:28px}.sc-bed-section{margin-top:22px}.sc-section-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px}.sc-section-head .sc-section-heading{margin-bottom:5px}.sc-availability-badge{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:10px 13px;font-size:12px;color:#047857;font-weight:700;white-space:nowrap}.sc-bed-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding:24px 28px;margin-bottom:20px}.sc-bed-summary>div{border-right:1px solid #e2e8f0}.sc-bed-summary>div:nth-child(3){border:0}.sc-bed-summary .sc-note{grid-column:1/-1}.sc-stat-label{display:block;font-size:12px}.sc-summary-number{display:block;font-family:'Plus Jakarta Sans',sans-serif;font-size:31px;margin-top:7px;line-height:1.2;color:#172033}.sc-green{color:#059669}.sc-bed-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.sc-bed-card{padding:22px;min-width:0;transition:box-shadow .2s,transform .2s}.sc-bed-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px -14px rgba(15,23,42,.2)}.sc-bed-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-height:52px}.sc-bed-top h3{font-family:'Plus Jakarta Sans',sans-serif;font-size:15px;font-weight:700;line-height:1.5}.sc-bed-status{font-size:11px;font-weight:700;border-radius:999px;padding:6px 9px;white-space:nowrap}.is-available{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}.is-low{background:#fffbeb;color:#b45309;border:1px solid #fde68a}.is-full{background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0}.sc-bed-amount{display:flex;justify-content:space-between;gap:8px;align-items:end;margin-top:16px;font-size:12px;color:#64748b}.sc-bed-amount strong{font-size:17px;color:#0f172a;white-space:nowrap}.sc-bed-amount small{font-size:12px;color:#64748b}.sc-bed-track{height:8px;border-radius:999px;background:#eef2f7;overflow:hidden;margin-top:12px}.sc-bed-track>div{height:100%;border-radius:999px;transition:width .4s}.sc-bed-updated{margin-top:12px}.sc-empty{padding:30px;color:#64748b}.sc-detail{margin-top:12px}.sc-map{height:430px}
+
+@media(max-width:1000px){.sc-bed-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sc-hero{grid-template-columns:1fr 1fr}}@media(max-width:850px){.sc-hero,.sc-map-grid{grid-template-columns:1fr}.sc-container{padding:26px 20px 60px}.sc-photo{height:300px}}@media(max-width:600px){.sc-container{padding:20px 14px 48px}.sc-hero{padding:16px}.sc-bed-grid{grid-template-columns:1fr}.sc-bed-summary{gap:12px;padding:18px}.sc-summary-number{font-size:24px}.sc-bed-summary .sc-stat-label{font-size:11px}.sc-section-head{align-items:flex-start;flex-direction:column}.sc-tabs{gap:8px}.sc-tab{font-size:12px;padding:12px 8px}.sc-count{display:none}.sc-contacts{grid-template-columns:1fr}.sc-contact:last-child{grid-column:auto}.sc-map{height:320px}}
+
+/* Contact actions: a single aligned row on desktop, responsive on mobile. */
+
+.sc-page .sc-contacts{display:flex;flex-wrap:nowrap;align-items:stretch;gap:8px;margin-top:22px;width:100%}
+
+.sc-page .sc-contacts .sc-contact{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;white-space:nowrap;overflow-wrap:normal;font-size:clamp(10px,.83vw,12px);padding:11px 10px;line-height:1.3;text-align:center;flex:0 1 auto}
+
+.sc-page .sc-contacts .sc-whatsapp{flex:0 0 auto;background:#079b61!important;color:#fff!important;border-color:#079b61!important;font-weight:700}
+
+.sc-page .sc-contacts .sc-whatsapp:hover{background:#078451!important}
+
+@media(max-width:1100px){.sc-page .sc-contacts{flex-wrap:wrap}.sc-page .sc-contacts .sc-contact{font-size:12px}}
+
+@media(max-width:600px){.sc-page .sc-contacts{display:flex;flex-wrap:wrap}.sc-page .sc-contacts .sc-contact{white-space:normal;flex:1 1 calc(50% - 8px)}.sc-page .sc-contacts .sc-whatsapp{flex:1 1 100%}}
+
+@media(prefers-reduced-motion:reduce){.sc-bed-card,.sc-bed-track>div{transition:none}}
+
+
+/* Desktop: contact buttons aligned; mobile: wrap gracefully */
+.sc-page .sc-contacts{display:flex;flex-wrap:wrap;gap:9px;align-items:stretch}
+.sc-page .sc-contacts .sc-contact{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.sc-page .sc-contacts .sc-whatsapp{background:#079b61!important;color:white!important;border-color:#079b61!important}
+.sc-page .sc-contacts .sc-whatsapp:hover{background:#078451!important}
+.sc-page .sc-contact{transition:background .18s,border-color .18s}
+.sc-page .sc-bed-section{display:block}
+</style>
+<main class="sc-page" vocab="https://schema.org/"
       prefix="rs: https://XtraHealth.id/rs-sumut/ontology#"
-      typeof="Hospital" resource="{{ $rs['uri'] }}">
-
-    <a href="{{ route('rumah-sakit.index') }}" class="text-sm font-semibold text-brand hover:underline">
-        &larr; Kembali ke daftar rumah sakit
-    </a>
-
-    <div class="mt-6 grid gap-10 lg:grid-cols-[1fr_1.2fr]">
-
-        {{-- foto --}}
-        <img property="image" src="{{ $rs['foto'] }}" 
-             alt="{{ $rs['nama'] }}"
-             referrerpolicy="no-referrer"
-             onerror="this.onerror=null;this.src='{{ asset('images/logo.png') }}';this.className='h-96 w-full rounded-2xl bg-gray-100 object-contain p-20'"
-             class="h-96 w-full rounded-2xl bg-gray-100 object-cover lg:h-[28rem]">
-
-        {{-- info --}}
-        <section>
-            <h1 property="name" class="text-4xl font-bold leading-tight">{{ $rs['nama'] }}</h1>
-
-            <p class="mt-5 text-justify leading-relaxed text-gray-500">
-                {{ $rs['deskripsi'] ?? 'Deskripsi rumah sakit belum tersedia.' }}
-            </p>
-
-            <h2 class="mt-8 text-lg font-bold">Informasi dan Kontak</h2>
-            
-            <ul class="mt-4 space-y-3">
-                <li class="flex items-start gap-3">
-                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.500a2.500 2.500 0 0 1 0 5z"/></svg>
-                    <span @if(!empty($rs['alamat'])) property="address" @endif>
-                        {{ $rs['alamat'] ?? 'Alamat belum tersedia' }}
-                    </span>
-                </li>
-                <li class="flex items-start gap-3">
-                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="currentColor"><path d="M6.600 10.800a15 15 0 0 0 6.600 6.600l2.200-2.200a1 1 0 0 1 1-.25 11 11 0 0 0 3.500.56 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1c0 1.200.2 2.400.56 3.500a1 1 0 0 1-.25 1z"/></svg>
-                    <span @if(!empty($rs['telepon'])) property="telephone" @endif>
-                        {{ $rs['telepon'] ?? 'Telepon belum tersedia' }}
-                    </span>
-                </li>
-                <li class="flex items-start gap-3">
-                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm8 7 8-5H4l8 5zm0 2L4 8v10h16V8l-8 5z"/></svg>
-                    <span @if(!empty($rs['email'])) property="email" @endif>
-                        {{ $rs['email'] ?? 'Email belum tersedia' }}
-                    </span>
-                </li>
-                <li class="flex items-start gap-3">
-                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-                    @if(!empty($rs['website']))
-                        @php
-                            $websiteUrl = preg_match('~^https?://~i', $rs['website']) 
-                                ? $rs['website'] 
-                                : 'https://' . $rs['website'];
-                        @endphp
-                        <a property="url" href="{{ $websiteUrl }}" target="_blank" rel="noopener noreferrer" class="font-medium text-brand hover:underline">
-                            Kunjungi Website RS &nearr;
-                        </a>
-                    @else
-                        <span class="text-gray-500">Website belum tersedia</span>
-                    @endif
-                </li>
-            </ul>
-
-            
-            @php
-                $pesanShare = "Haloow! Aku mau berbagi informasi rumah sakit yang mungkin berguna buat kamu.\n\n"
-                    . "🏥 " . $rs['nama'] . "\n"
-                    . "📍 " . ($rs['alamat'] ?? 'Alamat belum tersedia') . "\n\n"
-                    . "Kamu bisa melihat informasi lengkap rumah sakit ini melalui XtraHealth:\n"
-                    . url()->current() . "\n\n"
-                    . "Semoga informasinya membantu!";
-            @endphp
-
-            <div class="mt-8 flex flex-wrap gap-4">
-
-                {{-- Tombol Cek Lokasi --}}
-                <a href="https://www.google.com/maps/search/?api=1&query={{ urlencode($rs['nama'].' Sumatera Utara') }}"
-                target="_blank"
-                rel="noopener"
-                class="rounded-lg bg-brand px-6 py-3 font-semibold text-white hover:opacity-90">
-                    Cek Lokasi
-                </a>
-
-                {{-- Tombol Bagikan WhatsApp --}}
-                <a href="https://wa.me/?text={{ urlencode($pesanShare) }}"
-                target="_blank"
-                rel="noopener noreferrer"
-                style="background-color: #16a34a; color: white;"
-                class="inline-flex items-center justify-center gap-2 rounded-lg px-6 py-3 font-semibold hover:opacity-90 transition">
-
-                    <svg xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                        class="h-5 w-5">
-                        <path d="M20.52 3.48A11.8 11.8 0 0 0 12.12 0C5.57 0 .23 5.34.23 11.89c0 2.1.55 4.15 1.6 5.96L.12 24l6.3-1.65a11.9 11.9 0 0 0 5.7 1.45h.01c6.55 0 11.89-5.34 11.89-11.89 0-3.17-1.23-6.15-3.5-8.43ZM12.13 21.8a9.9 9.9 0 0 1-5.05-1.39l-.36-.21-3.74.98 1-3.65-.24-.37a9.85 9.85 0 1 1 8.39 4.64Zm5.42-7.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.47-.89-.8-1.49-1.78-1.66-2.08-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.87 1.22 3.07c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.5 1.69.64.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.08-.12-.27-.2-.57-.35Z"/>
-                    </svg>
-
-                    Bagikan Informasi RS
-                </a>
-
-            </div>
-
-        </section>
+      typeof="Hospital" resource="{{ $rs['uri'] ?? url()->current() }}">
+ <div class="sc-container">
+  <a class="sc-back" href="{{ route('rumah-sakit.index') }}">← Kembali ke daftar rumah sakit</a>
+  <section class="sc-card sc-hero" aria-labelledby="sc-hospital-name">
+   <div>
+    <img class="sc-photo" src="{{ $rs['foto'] ?? asset('images/logo.png') }}"
+         alt="Foto {{ $nama }}" property="image" referrerpolicy="no-referrer"
+         onerror="this.onerror=null;this.src='{{ asset('images/logo.png') }}'">
+   </div>
+   <div>
+    @if($jenis)<span class="sc-kicker">{{ $jenis }}</span>@endif
+    <h1 class="sc-title" id="sc-hospital-name" property="name">{{ $nama }}</h1>
+    <div class="sc-location">📍 <span>{{ $lokasi ?: ($alamat ?: 'Sumatera Utara') }}</span></div>
+    <p class="sc-description">{{ $desc ?: 'Informasi rumah sakit, lokasi, kontak, dan ketersediaan tempat tidur dapat dilihat pada halaman ini.' }}</p>
+    <div class="sc-contacts">
+     <a class="sc-contact sc-whatsapp" href="{{ $waUrl }}" target="_blank" rel="noopener noreferrer">◉ Chat  WhatsApp</a>
+     @if($telHref)<a class="sc-contact" href="tel:{{ $telHref }}" property="telephone">☎ {{ $telepon }}</a>@endif
+     @if($email)<a class="sc-contact" href="mailto:{{ $email }}" property="email">✉ {{ $email }}</a>@endif
+     @if($websiteUrl)<a class="sc-contact" href="{{ $websiteUrl }}" target="_blank" rel="noopener noreferrer" property="url">↗ Website RS</a>@endif
     </div>
 
-    {{-- KETERSEDIAAN TEMPAT TIDUR --}}
-    <section class="mt-14 mb-0">
-
-        <div class="flex flex-wrap items-center justify-between gap-3 mt-5">
-            <h2 class="text-2xl font-bold">
-                Ketersediaan Tempat Tidur
-            </h2>
-        </div>
-
-        @if($errorKamar)
-
-            <div class="mt-5 rounded-xl bg-yellow-50 p-5 text-yellow-800">
-                {{ $errorKamar }}
-            </div>
-
-        @elseif(count($kamar) > 0)
-
-            @php
-                $totalBed = collect($kamar)->sum('total');
-                $totalKosong = collect($kamar)->sum('kosong');
-                $totalTerisi = collect($kamar)->sum('terisi');
-            @endphp
-
-            {{-- Ringkasan --}}
-            <div style="display: flex; flex-direction: row; margin: 30px; justify-content: space-between;">
-
-                <div class="rounded-xl bg-blue-50 p-5">
-                    <p class="text-sm text-blue-700">Total Tempat Tidur</p>
-                    <p class="mt-2 text-3xl font-bold text-blue-800">
-                        {{ $totalBed }}
-                    </p>
-                </div>
-
-                <div class="rounded-xl bg-green-50 p-5">
-                    <p class="text-sm text-green-700">Tempat Tidur Kosong</p>
-                    <p class="mt-2 text-3xl font-bold text-green-700">
-                        {{ $totalKosong }}
-                    </p>
-                </div>
-
-                <div class="rounded-xl bg-red-50 p-5">
-                    <p class="text-sm text-red-700">Tempat Tidur Terisi</p>
-                    <p class="mt-2 text-3xl font-bold text-red-700">
-                        {{ $totalTerisi }}
-                    </p>
-                </div>
-
-            </div>
-
-            {{-- Detail kategori kamar --}}
-            <div class="mt-7 overflow-x-auto rounded-xl border border-gray-200">
-
-                <table class="w-full text-left text-sm">
-
-                    <thead class="bg-gray-50 text-gray-600">
-                        <tr>
-                            <th class="px-5 py-4">Jenis Kamar</th>
-                            <th class="px-5 py-4 text-center">Total</th>
-                            <th class="px-5 py-4 text-center">Terisi</th>
-                            <th class="px-5 py-4 text-center">Kosong</th>
-                            <th class="px-5 py-4">Update</th>
-                        </tr>
-                    </thead>
-
-                    <tbody class="divide-y divide-gray-100">
-
-                        @foreach($kamar as $item)
-
-                            <tr>
-                                <td class="px-5 py-4 font-semibold">
-                                    {{ $item['kategori'] }}
-                                </td>
-
-                                <td class="px-5 py-4 text-center">
-                                    {{ $item['total'] }}
-                                </td>
-
-                                <td class="px-5 py-4 text-center">
-                                    {{ $item['terisi'] }}
-                                </td>
-
-                                <td class="px-5 py-4 text-center">
-                                    <span class="font-bold
-                                        {{ $item['kosong'] > 0
-                                            ? 'text-green-600'
-                                            : 'text-red-600' }}">
-                                        {{ $item['kosong'] }}
-                                    </span>
-                                </td>
-
-                                <td class="px-5 py-4 text-gray-500">
-                                    {{ $item['update'] ?? '-' }}
-                                </td>
-                            </tr>
-
-                        @endforeach
-
-                    </tbody>
-                </table>
-            </div>
-
-        @else
-
-            <div class="mt-5 rounded-xl bg-gray-50 p-6 text-center text-gray-500">
-                Data ketersediaan tempat tidur belum tersedia.
-            </div>
-
-        @endif
-
-    </section>
+   </div>
+  </section>
+  <nav class="sc-tabs" aria-label="Navigasi informasi rumah sakit">
+   <a class="sc-tab" href="#sc-panel-lokasi">⌖ Lokasi &amp; Jarak</a>
+   <a class="sc-tab" href="#sc-panel-bed">▤ Ketersediaan Tempat Tidur
+    @if($bedRows->isNotEmpty())<span class="sc-count">{{ number_format($bedKosong,0,',','.') }} kosong</span>@endif
+   </a>
+   <a class="sc-tab" href="#sc-panel-tentang">ⓘ Tentang Rumah Sakit</a>
+  </nav>
+  <section class="sc-panel" id="sc-panel-lokasi">
+   <h2 class="sc-section-heading">Lokasi &amp; Jarak</h2>
+   <div class="sc-map-grid">
+    <div class="sc-card sc-map-shell">
+     <div id="sc-hospital-map" class="sc-map" aria-label="Peta lokasi {{ $nama }}">
+      <div class="sc-map-fallback">{{ $koordinatValid ? 'Memuat peta rumah sakit…' : 'Koordinat rumah sakit belum tersedia.' }}</div>
+     </div>
+    </div>
+    <aside class="sc-card sc-distance">
+     <h2>⌖ Jarak dari lokasi Anda</h2>
+     <div class="sc-distance-value" id="sc-distance-value" aria-live="polite">— km</div>
+     <p class="sc-note">Jarak dari lokasi anda menuju ke Rumah Sakit tujuan</p>
+     <a class="sc-btn" href="{{ $mapsUrl }}" target="_blank" rel="noopener noreferrer">↗ Tunjukkan Arah (Google Maps)</a>
+     <button class="sc-btn sc-btn-outline" id="sc-distance-button" type="button" @disabled(!$koordinatValid)>⌖ Hitung Jarak dari Lokasi Saya</button>
+     <p class="sc-note sc-location-status" id="sc-location-status" role="status">{{ $koordinatValid ? 'Izinkan akses lokasi saat diminta browser.' : 'Koordinat RS belum tersedia.' }}</p>
+    </aside>
+   </div>
+   @if($alamat)<p class="sc-foot">📍 <span property="address">{{ $alamat }}</span></p>@endif
+  </section>
+  <section class="sc-panel sc-bed-section" id="sc-panel-bed">
+   <div class="sc-section-head">
+    <div><h2 class="sc-section-heading">Ketersediaan Tempat Tidur</h2><p class="sc-note">Data SIRANAP Kementerian Kesehatan RI. Ketersediaan dapat berubah.</p></div>
+    @if($bedRows->isNotEmpty())<span class="sc-availability-badge">{{ number_format($bedKosong,0,',','.') }} tempat tidur kosong</span>@endif
+   </div>
+   @if(!empty($errorKamar))
+    <div class="sc-card sc-empty">{{ $errorKamar }}</div>
+   @elseif($bedRows->isNotEmpty())
+    <div class="sc-bed-summary sc-card">
+     <div><span class="sc-stat-label">Tempat tidur kosong</span><strong class="sc-summary-number sc-green">{{ number_format($bedKosong,0,',','.') }}</strong></div>
+     <div><span class="sc-stat-label">Total kapasitas terdata</span><strong class="sc-summary-number">{{ number_format($bedTotal,0,',','.') }}</strong></div>
+     <div><span class="sc-stat-label">Tempat tidur terisi</span><strong class="sc-summary-number">{{ number_format($bedTerisi,0,',','.') }}</strong></div>
+     <p class="sc-note">Data terakhir dari SIRANAP, bukan jaminan tempat tidur tersedia saat tiba.</p>
+    </div>
+    <div class="sc-bed-grid">
+     @foreach($bedRows as $item)
+      @php
+       $kapasitas = max(0,(int)($item['total'] ?? 0));
+       $kosong = max(0,(int)($item['kosong'] ?? 0));
+       $persen = $kapasitas > 0 ? min(100,$kosong/$kapasitas*100) : 0;
+       $status = $kosong === 0 ? 'Penuh' : ($kosong <= 3 ? 'Terbatas' : 'Tersedia');
+      @endphp
+      <article class="sc-card sc-bed-card">
+       <div class="sc-bed-top"><h3>{{ $item['kategori'] ?? 'Jenis kamar' }}</h3>
+        <span class="sc-bed-status {{ $kosong === 0 ? 'is-full' : ($kosong <= 3 ? 'is-low' : 'is-available') }}">{{ $status }}</span>
+       </div>
+       <div class="sc-bed-amount"><span>Tempat tidur kosong</span><strong>{{ $kosong }} <small>/ {{ $kapasitas }}</small></strong></div>
+       <div class="sc-bed-track"><div style="width:{{ $persen }}%;background:{{ $kosong === 0 ? '#cbd5e1' : ($kosong <= 3 ? '#f59e0b' : '#10b981') }}"></div></div>
+       @if(!empty($item['update']))<p class="sc-note sc-bed-updated">Pembaruan: {{ $item['update'] }}</p>@endif
+      </article>
+     @endforeach
+    </div>
+    <div class="sc-card" style="overflow-x:auto;margin-top:20px">
+     <table class="sc-table">
+      <thead><tr><th>Jenis Kamar</th><th>Total</th><th>Terisi</th><th>Kosong</th><th>Update</th></tr></thead>
+      <tbody>
+       @foreach($bedRows as $item)
+        <tr><td>{{ $item['kategori'] ?? '-' }}</td><td>{{ $item['total'] ?? '-' }}</td><td>{{ $item['terisi'] ?? '-' }}</td><td>{{ $item['kosong'] ?? '-' }}</td><td>{{ $item['update'] ?? '-' }}</td></tr>
+       @endforeach
+      </tbody>
+     </table>
+    </div>
+   @else
+    <div class="sc-card sc-empty">Data ketersediaan tempat tidur belum tersedia untuk rumah sakit ini.</div>
+   @endif
+  </section>
+  <section class="sc-panel" id="sc-panel-tentang">
+   <div class="sc-card sc-detail">
+    <h2>Tentang {{ $nama }}</h2>
+    <p class="sc-description">{{ $desc ?: 'Deskripsi rumah sakit belum tersedia.' }}</p>
+    <div class="sc-facts">
+     @if($jenis)<div class="sc-fact"><small>Jenis rumah sakit</small><strong>{{ $jenis }}</strong></div>@endif
+     @if($tipe)<div class="sc-fact"><small>Tipe rumah sakit</small><strong>{{ $tipe }}</strong></div>@endif
+     @if($kepemilikan)<div class="sc-fact"><small>Kepemilikan</small><strong>{{ $kepemilikan }}</strong></div>@endif
+     @if($bpjs !== null && $bpjs !== '')<div class="sc-fact"><small>BPJS</small><strong>{{ is_bool($bpjs) ? ($bpjs ? 'Ya' : 'Tidak') : $bpjs }}</strong></div>@endif
+     @if($alamat)<div class="sc-fact"><small>Alamat</small><strong>{{ $alamat }}</strong></div>@endif
+     @if(!empty($rs['kodeSarana']))<div class="sc-fact"><small>Kode sarana</small><strong>{{ $rs['kodeSarana'] }}</strong></div>@endif
+    </div>
+    {{-- INFORMASI KOTA --}}
 
     @if(!empty($infoKota))
+
         <section class="mt-8 rounded-xl border border-gray-200 bg-gray-50 p-5"
-                 property="containedInPlace" typeof="Place" resource="{{ $infoKota['uri'] }}">
+                 property="containedInPlace"
+                 typeof="Place"
+                 resource="{{ $infoKota['uri'] }}">
+
             <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+
                 <div class="min-w-0 md:max-w-xl">
                     <h2 class="text-base font-bold text-gray-800">
-                        Layanan Kesehatan di <span class="text-brand" property="name">{{ $rs['lokasi'] }}</span>
+                        Layanan Kesehatan di
+                        <span class="text-brand" property="name">
+                            {{ $rs['lokasi'] }}
+                        </span>
                     </h2>
+
                     @if($infoKota['abstrak'])
                         <p class="mt-1 line-clamp-2 text-xs text-gray-400">
                             {{ $infoKota['abstrak'] }}
@@ -246,33 +224,90 @@
                 </div>
 
                 <div class="flex flex-1 items-center justify-evenly divide-x divide-gray-200 rounded-lg border border-gray-200 bg-white">
+
                     <div class="flex-1 px-4 py-2 text-center">
                         <p class="text-xs text-gray-500">RS Terdata</p>
-                        <p class="text-base font-bold text-brand">{{ $jumlahRsWilayah }}</p>
+                        <p class="text-base font-bold text-brand">
+                            {{ $jumlahRsWilayah }}
+                        </p>
                     </div>
 
                     @if($infoKota['populasi'])
                         <div class="flex-1 px-4 py-2 text-center">
                             <p class="text-xs text-gray-500">Populasi</p>
-                            <p class="text-base font-bold text-brand">{{ number_format($infoKota['populasi'], 0, ',', '.') }}</p>
+                            <p class="text-base font-bold text-brand">
+                                {{ number_format($infoKota['populasi'], 0, ',', '.') }}
+                            </p>
                         </div>
 
                         @if($jumlahRsWilayah > 0)
                             <div class="flex-1 px-4 py-2 text-center">
-                                <p class="text-xs text-gray-500">Penduduk Per Rumah Sakit</p>
-                                <p class="text-base font-bold text-brand">{{ number_format(round($infoKota['populasi'] / $jumlahRsWilayah), 0, ',', '.') }}</p>
+                                <p class="text-xs text-gray-500">
+                                    Penduduk Per Rumah Sakit
+                                </p>
+                                <p class="text-base font-bold text-brand">
+                                    {{ number_format(round($infoKota['populasi'] / $jumlahRsWilayah), 0, ',', '.') }}
+                                </p>
                             </div>
                         @endif
                     @endif
+
                 </div>
+
             </div>
 
             <p class="mt-3 text-xs text-gray-400">
                 Populasi &amp; info dari
-                <a href="{{ $infoKota['uri'] }}" target="_blank" rel="noopener" class="underline hover:text-gray-600">Wikidata</a>.
+                <a href="{{ $infoKota['uri'] }}"
+                   target="_blank"
+                   rel="noopener"
+                   class="underline hover:text-gray-600">
+                    Wikidata
+                </a>.
             </p>
+
         </section>
+
     @endif
 
+   </div>
+  </section>
+ </div>
 </main>
+@if($koordinatValid)
+<script>
+window.initHospitalMap = function () {
+ const el=document.getElementById('sc-hospital-map');
+ const button=document.getElementById('sc-distance-button');
+ const status=document.getElementById('sc-location-status');
+ const distance=document.getElementById('sc-distance-value');
+ const dest={lat:Number(@json((float)$lat)),lng:Number(@json((float)$lon))};
+ const map=new google.maps.Map(el,{center:dest,zoom:14,mapTypeControl:false,streetViewControl:false,fullscreenControl:true});
+ new google.maps.Marker({map,position:dest,title:@json($nama)});
+ let line=null,originMarker=null;
+ button.addEventListener('click',function(){
+  if(!navigator.geolocation){status.textContent='Browser tidak mendukung GPS.';return;}
+  button.disabled=true;status.textContent='Membaca lokasi Anda…';
+  navigator.geolocation.getCurrentPosition(function(pos){
+   const origin={lat:pos.coords.latitude,lng:pos.coords.longitude};
+   const rad=x=>x*Math.PI/180;
+   const dlat=rad(dest.lat-origin.lat),dlon=rad(dest.lng-origin.lng);
+   const a=Math.sin(dlat/2)**2+Math.cos(rad(origin.lat))*Math.cos(rad(dest.lat))*Math.sin(dlon/2)**2;
+   const km=6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+   distance.textContent=new Intl.NumberFormat('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}).format(km)+' km';
+   if(line)line.setMap(null);
+   if(originMarker)originMarker.setMap(null);
+   originMarker=new google.maps.Marker({map,position:origin,title:'Lokasi Anda',icon:{path:google.maps.SymbolPath.CIRCLE,scale:8,fillColor:'#2563eb',fillOpacity:1,strokeColor:'#fff',strokeWeight:3}});
+   line=new google.maps.Polyline({map,path:[origin,dest],strokeColor:'#2563eb',strokeOpacity:0.9,strokeWeight:3});
+   const bounds=new google.maps.LatLngBounds();bounds.extend(origin);bounds.extend(dest);map.fitBounds(bounds,55);
+   status.textContent='';button.disabled=false;
+  },function(error){
+   const msg={1:'Izin lokasi ditolak. Aktifkan izin lokasi browser.',2:'Lokasi tidak tersedia.',3:'Pencarian lokasi terlalu lama.'};
+   status.textContent=msg[error.code]||'Gagal membaca lokasi.';button.disabled=false;
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+ });
+};
+</script>
+<script async src="https://maps.googleapis.com/maps/api/js?key={{ urlencode(config('services.google_maps.key')) }}&callback=initHospitalMap&v=weekly"></script>
+@endif
 @endsection

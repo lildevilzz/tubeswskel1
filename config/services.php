@@ -1,3 +1,4 @@
+
 <?php
 
 return [
@@ -6,12 +7,6 @@ return [
     |--------------------------------------------------------------------------
     | Third Party Services
     |--------------------------------------------------------------------------
-    |
-    | This file is for storing the credentials for third party services such
-    | as Resend, Postmark, AWS, and more. This file provides the de facto
-    | location for this type of information, allowing packages to have
-    | a conventional file to locate the various service credentials.
-    |
     */
 
     'postmark' => [
@@ -35,11 +30,23 @@ return [
         ],
     ],
 
+    // APACHE JENA FUSEKI
     'jena' => [
         'sparql_endpoint' => env('JENA_SPARQL_ENDPOINT'),
-        'ontology_ns'     => env('JENA_ONTOLOGY_NS', 'https://XtraHealth.id/rs-sumut/ontology#'),
-        'data_ns'         => env('JENA_DATA_NS', 'https://XtraHealth.id/rs-sumut/data/'),
-        'cache_menit'     => env('JENA_CACHE_MENIT', 10),
+        'ontology_ns' => env(
+            'JENA_ONTOLOGY_NS',
+            'https://XtraHealth.id/rs-sumut/ontology#'
+        ),
+        'data_ns' => env(
+            'JENA_DATA_NS',
+            'https://XtraHealth.id/rs-sumut/data/'
+        ),
+        'cache_menit' => env('JENA_CACHE_MENIT', 10),
+    ],
+
+    // GOOGLE MAPS API
+    'google_maps' => [
+        'key' => env('GOOGLE_MAPS_API_KEY'),
     ],
 
 ];

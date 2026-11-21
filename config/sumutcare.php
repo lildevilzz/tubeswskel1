@@ -29,4 +29,13 @@ return [
 
     // diisi nanti kalau data scraping dari temanmu sudah ada
     'rumah_sakit' => [],
+
+    // Konfigurasi predikat RDF untuk filter dokter dan jadwal.
+    // URI default ini masih asumsi; sesuaikan dengan ontologi di Fuseki.
+    'rdf' => [
+        'dokter' => env('SUMUTCARE_RDF_DOKTER', 'https://XtraHealth.id/rs-sumut/ontology#memilikiDokter'),
+        'spesialis' => env('SUMUTCARE_RDF_SPESIALIS', 'https://XtraHealth.id/rs-sumut/ontology#spesialisasi'),
+        'jadwal' => env('SUMUTCARE_RDF_JADWAL', 'https://XtraHealth.id/rs-sumut/ontology#memilikiJadwal'),
+        'hari' => env('SUMUTCARE_RDF_HARI', 'https://XtraHealth.id/rs-sumut/ontology#hariPraktik'),
+    ],
 ];
