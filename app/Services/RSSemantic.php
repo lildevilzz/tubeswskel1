@@ -8,24 +8,17 @@ use Illuminate\Support\Facades\Http;
 /**
  * Pencarian rumah sakit di SPARQL (Apache Jena Fuseki).
  *
- * Setiap fitur punya query SPARQL sendiri (tidak ada pola dasar bersama):
+ * Setiap query ditulis utuh di method-nya sendiri (tidak ada template/body bersama),
+ * satu-satunya yang dipakai bersama hanya prefixes().
  *
  *   1. queryIndex / queryIndexHitung            -> halaman index (tanpa kata kunci)
  *   2. queryPencarian / queryPencarianHitung    -> halaman index (dengan kata kunci, REGEX)
  *   3. queryDetail                              -> halaman show
  *   4. queryOpsiLokasi                          -> dropdown lokasi
  *   5. queryOpsiJenis                           -> dropdown jenis RS
- *
- * Pemakaian OPTIONAL dan FILTER:
- *   - OPTIONAL : atribut yang tidak selalu ada (alamat, kecamatan, kelurahan, BPJS, tipe, dst).
- *   - FILTER   : lokasi/jenis/tipe/kepemilikan/BPJS (index), REGEX per kata (pencarian),
- *                STRLEN (dropdown).
  */
 class RSSemantic
 {
-    private const P_LAYANAN  = 'rs:menyediakanLayanan';
-    private const P_ASURANSI = 'rs:asuransiRekanan';
-
     private const STOPWORD = ['rumah','sakit','rs','di','yang','dan','dengan','untuk',
                               'kota','kab','kabupaten','kec','kecamatan','cari'];
 
@@ -40,30 +33,30 @@ class RSSemantic
         'kandungan' => ['obstetri','ginekologi'], 'bersalin' => ['obstetri','kia'],
         'kanker' => ['onkologi','radioterapi'], 'tht' => ['telinga hidung tenggorok'],
         'icu' => ['intensif'], 'psikiatri' => ['jiwa'], 'hemodialisa' => ['dialisis'],
+        'bpjsketenagakerjaan' => ['bpjs ketenagakerjaan', 'ketenagakerjaan', 'tenaga kerja'],
     ];
 
-    public ?string $queryCari   = null;   // query data yang terakhir dijalankan (untuk demo)
-    public ?string $queryHitung = null;   // query COUNT yang terakhir dijalankan
+    public ?string $queryCari   = null;
+    public ?string $queryHitung = null;
 
     // =====================================================================
     // API PUBLIK
     // =====================================================================
 
-    /**
-     * Index: otomatis memilih query.
-     *   - ada kata kunci  -> queryPencarian (REGEX)
-     *   - tanpa kata kunci -> queryIndex (tanpa REGEX)
-     */
     public function cariHalaman(array $filter = [], int $halaman = 1, int $perHalaman = 12): array
     {
         $perHalaman = max(1, $perHalaman);
 
-        // Pisahkan kata kunci. Kata "bpjs" dijadikan filter BPJS, bukan REGEX.
         $kata = [];
         $q = trim((string) ($filter['q'] ?? ''));
         if ($q !== '') {
             foreach ($this->parseQuery($q) as $varian) {
-                if ($varian[0] === 'bpjs') {
+                $isBpjsTk = count(array_filter(
+                    $varian,
+                    fn ($k) => str_contains($k, 'ketenagakerjaan') || str_contains($k, 'tenaga kerja') 
+                )) > 0;
+
+                if ($varian[0] === 'bpjs' && !$isBpjsTk) {
                     $filter['bpjs'] = true;
                     continue;
                 }
@@ -93,7 +86,6 @@ class RSSemantic
                 'perHalaman' => $perHalaman, 'halamanTerakhir' => $terakhir];
     }
 
-    /** Show: detail satu RS (semua atribut, layanan, dan asuransi). */
     public function temukan(string $id): ?array
     {
         if (!preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
@@ -105,51 +97,56 @@ class RSSemantic
         return $hasil[0] ?? null;
     }
 
-    /** Dropdown lokasi. */
     public function opsiLokasi(): array
     {
         return $this->ambilOpsi($this->queryOpsiLokasi());
     }
 
-    /** Dropdown jenis RS. */
     public function opsiJenis(): array
     {
         return $this->ambilOpsi($this->queryOpsiJenis());
     }
 
-    /** Gabungan dua dropdown (dipakai controller: beranda dan index). */
     public function opsiFilter(): array
     {
         return ['lokasi' => $this->opsiLokasi(), 'jenis' => $this->opsiJenis()];
     }
 
     // =====================================================================
-    // QUERY 1 — INDEX (tanpa kata kunci)
-    // FILTER: lokasi, jenis, tipe, kepemilikan, BPJS
+    // QUERY 1a — INDEX, DATA (tanpa kata kunci)
     // =====================================================================
 
     private function queryIndex(array $filter, string $limit): string
     {
+        // FILTER dropdown (hanya muncul jika diisi)
+        $f = '';
+        if (!empty($filter['lokasi'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?kabKota), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['lokasi']))) . ")\n";
+        }
+        if (!empty($filter['jenis'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?jenisRS), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['jenis']))) . ")\n";
+        }
+        if (!empty($filter['tipe'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?tipeRS), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['tipe']))) . ")\n";
+        }
+        if (!empty($filter['kepemilikan'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?kepemilikan), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['kepemilikan']))) . ")\n";
+        }
+        if (!empty($filter['bpjs'])) {
+            $f .= 'FILTER(COALESCE(?menerimaBPJS, false) = true || EXISTS {
+                        ?id rs:asuransiRekanan ?r . ?r rdfs:label ?lb .
+                        FILTER(CONTAINS(LCASE(STR(?lb)), "bpjs kesehatan"))
+                   })' . "\n";
+        }
+
         return $this->prefixes() . '
             SELECT DISTINCT ?id ?nama ?alamat ?kecamatan ?kelurahan ?kabKota
                             ?kepemilikan ?jenisRS ?tipeRS ?menerimaBPJS
-            WHERE {' . $this->bodyIndex($filter) . '
-            }
-            ORDER BY ?nama ?id ' . $limit;
-    }
-
-    private function queryIndexHitung(array $filter): string
-    {
-        return $this->prefixes() . '
-            SELECT (COUNT(DISTINCT ?id) AS ?total)
-            WHERE {' . $this->bodyIndex($filter) . '
-            }';
-    }
-
-    /** Isi WHERE query index. Dipakai bersama oleh query data dan COUNT supaya hasilnya konsisten. */
-    private function bodyIndex(array $filter): string
-    {
-        return '
+            WHERE {
                 ?id a rs:RumahSakit ;
                     schema:name ?nama .
 
@@ -169,39 +166,124 @@ class RSSemantic
                 OPTIONAL { ?id rs:tipeRS ?tp .
                            OPTIONAL { ?tp rdfs:label ?lt }
                            BIND(COALESCE(?lt, REPLACE(STR(?tp), "^.*/", "")) AS ?tipeRS) }
-                ' . $this->teksFilter($filter);
+
+                ' . $f . '
+            }
+            ORDER BY ?nama ?id ' . $limit;
     }
 
     // =====================================================================
-    // QUERY 2 — PENCARIAN (dengan kata kunci, REGEX)
-    //   - BIND ?xxx_norm : normalisasi bidang di SPARQL
-    //   - FILTER REGEX   : tiap kata dicocokkan ke semua bidang (OR antar bidang),
-    //                      semua kata harus ketemu (AND antar kata)
+    // QUERY 1b — INDEX, COUNT (tanpa kata kunci)
+    // =====================================================================
+
+    private function queryIndexHitung(array $filter): string
+    {
+        $f = '';
+        if (!empty($filter['lokasi'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?kabKota), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['lokasi']))) . ")\n";
+        }
+        if (!empty($filter['jenis'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?jenisRS), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['jenis']))) . ")\n";
+        }
+        if (!empty($filter['tipe'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?tipeRS), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['tipe']))) . ")\n";
+        }
+        if (!empty($filter['kepemilikan'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?kepemilikan), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['kepemilikan']))) . ")\n";
+        }
+        if (!empty($filter['bpjs'])) {
+            $f .= 'FILTER(COALESCE(?menerimaBPJS, false) = true || EXISTS {
+                        ?id rs:asuransiRekanan ?r . ?r rdfs:label ?lb .
+                        FILTER(CONTAINS(LCASE(STR(?lb)), "bpjs kesehatan"))
+                   })' . "\n";
+        }
+
+        return $this->prefixes() . '
+            SELECT (COUNT(DISTINCT ?id) AS ?total)
+            WHERE {
+                ?id a rs:RumahSakit ;
+                    schema:name ?nama .
+
+                OPTIONAL { ?id rs:menerimaBPJS ?menerimaBPJS }
+                OPTIONAL { ?id rs:kabKota ?kota .
+                           OPTIONAL { ?kota rdfs:label ?lk }
+                           BIND(COALESCE(?lk, REPLACE(STR(?kota), "^.*/", "")) AS ?kabKota) }
+                OPTIONAL { ?id rs:kepemilikan ?pm .
+                           OPTIONAL { ?pm rdfs:label ?lp }
+                           BIND(COALESCE(?lp, REPLACE(STR(?pm), "^.*/", "")) AS ?kepemilikan) }
+                OPTIONAL { ?id rs:jenisRS ?jn .
+                           OPTIONAL { ?jn rdfs:label ?lj }
+                           BIND(COALESCE(?lj, REPLACE(STR(?jn), "^.*/", "")) AS ?jenisRS) }
+                OPTIONAL { ?id rs:tipeRS ?tp .
+                           OPTIONAL { ?tp rdfs:label ?lt }
+                           BIND(COALESCE(?lt, REPLACE(STR(?tp), "^.*/", "")) AS ?tipeRS) }
+
+                ' . $f . '
+            }';
+    }
+
+    // =====================================================================
+    // QUERY 2a — PENCARIAN, DATA (dengan kata kunci, REGEX)
     // =====================================================================
 
     private function queryPencarian(array $kata, array $filter, string $limit): string
     {
+        // FILTER REGEX: OR antar bidang & sinonim, AND antar kata
+        $regex = [];
+        foreach ($kata as $varian) {
+            $atau = [];
+            foreach ($varian as $v) {
+                $p = $this->lit($v);
+                $atau[] = "REGEX(?alamat_norm, $p, \"i\")";
+                $atau[] = "REGEX(?lokasi_norm, $p, \"i\")";
+                $atau[] = "REGEX(?nama_norm, $p, \"i\")";
+                $atau[] = "REGEX(?profil_norm, $p, \"i\")";
+                $atau[] = "REGEX(REPLACE(?nama_norm, \" \", \"\"), $p, \"i\")";
+                $atau[] = "REGEX(REPLACE(?profil_norm, \" \", \"\"), $p, \"i\")";
+                $atau[] = 'EXISTS { ?id rs:menyediakanLayanan ?r . ?r rdfs:label ?lb .
+                            FILTER(REGEX(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(STR(?lb)), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1"), ' . $p . ', "i")) }';
+                $atau[] = 'EXISTS { ?id rs:asuransiRekanan ?r . ?r rdfs:label ?lb .
+                FILTER(
+                    REGEX(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(STR(?lb)), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1"), ' . $p . ', "i") ||
+                    REGEX(REPLACE(LCASE(STR(?lb)), "[^a-z0-9]", ""), ' . $p . ', "i")
+                ) }';
+            }
+            $regex[] = '(' . implode(' || ', $atau) . ')';
+        }
+
+        // FILTER dropdown
+        $f = '';
+        if (!empty($filter['lokasi'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?kabKota), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['lokasi']))) . ")\n";
+        }
+        if (!empty($filter['jenis'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?jenisRS), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['jenis']))) . ")\n";
+        }
+        if (!empty($filter['tipe'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?tipeRS), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['tipe']))) . ")\n";
+        }
+        if (!empty($filter['kepemilikan'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?kepemilikan), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['kepemilikan']))) . ")\n";
+        }
+        if (!empty($filter['bpjs'])) {
+            $f .= 'FILTER(COALESCE(?menerimaBPJS, false) = true || EXISTS {
+                        ?id rs:asuransiRekanan ?r . ?r rdfs:label ?lb .
+                        FILTER(CONTAINS(LCASE(STR(?lb)), "bpjs kesehatan"))
+                   })' . "\n";
+        }
+
         return $this->prefixes() . '
             SELECT DISTINCT ?id ?nama ?alamat ?kecamatan ?kelurahan ?kabKota
                             ?kepemilikan ?jenisRS ?tipeRS ?menerimaBPJS
-            WHERE {' . $this->bodyPencarian($kata, $filter) . '
-            }
-            ORDER BY ?nama ?id ' . $limit;
-    }
-
-    private function queryPencarianHitung(array $kata, array $filter): string
-    {
-        return $this->prefixes() . '
-            SELECT (COUNT(DISTINCT ?id) AS ?total)
-            WHERE {' . $this->bodyPencarian($kata, $filter) . '
-            }';
-    }
-
-    private function bodyPencarian(array $kata, array $filter): string
-    {
-        $regex = array_map(fn ($varian) => $this->regexKata($varian), $kata);
-
-        return '
+            WHERE {
                 ?id a rs:RumahSakit ;
                     schema:name ?nama .
 
@@ -222,49 +304,104 @@ class RSSemantic
                            OPTIONAL { ?tp rdfs:label ?lt }
                            BIND(COALESCE(?lt, REPLACE(STR(?tp), "^.*/", "")) AS ?tipeRS) }
 
-                ' . implode("\n                ", $this->bindNorm()) . '
+                BIND(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(COALESCE(STR(?nama), "")), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1") AS ?nama_norm)
+                BIND(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(COALESCE(STR(?alamat), "")), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1") AS ?alamat_norm)
+                BIND(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(CONCAT(COALESCE(STR(?kabKota), ""), " ", COALESCE(STR(?kecamatan), ""), " ", COALESCE(STR(?kelurahan), ""))), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1") AS ?lokasi_norm)
+                BIND(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(CONCAT(COALESCE(STR(?jenisRS), ""), " ", COALESCE(STR(?tipeRS), ""), " ", COALESCE(STR(?kepemilikan), ""))), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1") AS ?profil_norm)
 
                 FILTER(' . implode(' && ', $regex) . ')
-                ' . $this->teksFilter($filter);
-    }
-
-    /** Versi "_norm" tiap bidang: huruf kecil, tanpa tanda baca, spasi rapi, huruf berulang dikompres. */
-    private function bindNorm(): array
-    {
-        return [
-            'BIND(' . $this->normSparql('COALESCE(STR(?nama), "")') . ' AS ?nama_norm)',
-            'BIND(' . $this->normSparql('COALESCE(STR(?alamat), "")') . ' AS ?alamat_norm)',
-            'BIND(' . $this->normSparql($this->teks(['?kabKota', '?kecamatan', '?kelurahan'])) . ' AS ?lokasi_norm)',
-            'BIND(' . $this->normSparql($this->teks(['?jenisRS', '?tipeRS', '?kepemilikan'])) . ' AS ?profil_norm)',
-        ];
-    }
-
-    /**
-     * Satu kata (beserta sinonimnya) -> ( REGEX(bidang1) || REGEX(bidang2) || ... )
-     * Layanan dan asuransi bernilai banyak, jadi dicek lewat EXISTS.
-     */
-    private function regexKata(array $varian): string
-    {
-        $atau = [];
-
-        foreach ($varian as $v) {
-            $p = $this->lit($v);
-
-            foreach (['?alamat_norm', '?lokasi_norm', '?nama_norm', '?profil_norm'] as $bidang) {
-                $atau[] = "REGEX($bidang, $p, \"i\")";
+                ' . $f . '
             }
+            ORDER BY ?nama ?id ' . $limit;
+    }
 
-            $labelNorm = $this->normSparql('STR(?lb)');
-            $atau[] = $this->adaLabel(self::P_LAYANAN,  "REGEX($labelNorm, $p, \"i\")");
-            $atau[] = $this->adaLabel(self::P_ASURANSI, "REGEX($labelNorm, $p, \"i\")");
+    // =====================================================================
+    // QUERY 2b — PENCARIAN, COUNT (dengan kata kunci, REGEX)
+    // =====================================================================
+
+    private function queryPencarianHitung(array $kata, array $filter): string
+    {
+        $regex = [];
+        foreach ($kata as $varian) {
+            $atau = [];
+            foreach ($varian as $v) {
+                $p = $this->lit($v);
+                $atau[] = "REGEX(?alamat_norm, $p, \"i\")";
+                $atau[] = "REGEX(?lokasi_norm, $p, \"i\")";
+                $atau[] = "REGEX(?nama_norm, $p, \"i\")";
+                $atau[] = "REGEX(?profil_norm, $p, \"i\")";
+                $atau[] = "REGEX(REPLACE(?nama_norm, \" \", \"\"), $p, \"i\")";
+                $atau[] = "REGEX(REPLACE(?profil_norm, \" \", \"\"), $p, \"i\")";
+                $atau[] = 'EXISTS { ?id rs:menyediakanLayanan ?r . ?r rdfs:label ?lb .
+                            FILTER(REGEX(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(STR(?lb)), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1"), ' . $p . ', "i")) }';
+                $atau[] = 'EXISTS { ?id rs:asuransiRekanan ?r . ?r rdfs:label ?lb .
+                FILTER(
+                    REGEX(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(STR(?lb)), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1"), ' . $p . ', "i") ||
+                    REGEX(REPLACE(LCASE(STR(?lb)), "[^a-z0-9]", ""), ' . $p . ', "i")
+                ) }';
+            }
+            $regex[] = '(' . implode(' || ', $atau) . ')';
         }
 
-        return '(' . implode(' || ', $atau) . ')';
+        $f = '';
+        if (!empty($filter['lokasi'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?kabKota), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['lokasi']))) . ")\n";
+        }
+        if (!empty($filter['jenis'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?jenisRS), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['jenis']))) . ")\n";
+        }
+        if (!empty($filter['tipe'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?tipeRS), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['tipe']))) . ")\n";
+        }
+        if (!empty($filter['kepemilikan'])) {
+            $f .= 'FILTER(LCASE(REPLACE(STR(?kepemilikan), "\\\\s+", " ")) = '
+                . $this->lit(mb_strtolower($this->rapikan($filter['kepemilikan']))) . ")\n";
+        }
+        if (!empty($filter['bpjs'])) {
+            $f .= 'FILTER(COALESCE(?menerimaBPJS, false) = true || EXISTS {
+                        ?id rs:asuransiRekanan ?r . ?r rdfs:label ?lb .
+                        FILTER(CONTAINS(LCASE(STR(?lb)), "bpjs kesehatan"))
+                   })' . "\n";
+        }
+
+        return $this->prefixes() . '
+            SELECT (COUNT(DISTINCT ?id) AS ?total)
+            WHERE {
+                ?id a rs:RumahSakit ;
+                    schema:name ?nama .
+
+                OPTIONAL { ?id schema:streetAddress ?alamat }
+                OPTIONAL { ?id rs:kecamatan ?kecamatan }
+                OPTIONAL { ?id rs:kelurahan ?kelurahan }
+                OPTIONAL { ?id rs:menerimaBPJS ?menerimaBPJS }
+                OPTIONAL { ?id rs:kabKota ?kota .
+                           OPTIONAL { ?kota rdfs:label ?lk }
+                           BIND(COALESCE(?lk, REPLACE(STR(?kota), "^.*/", "")) AS ?kabKota) }
+                OPTIONAL { ?id rs:kepemilikan ?pm .
+                           OPTIONAL { ?pm rdfs:label ?lp }
+                           BIND(COALESCE(?lp, REPLACE(STR(?pm), "^.*/", "")) AS ?kepemilikan) }
+                OPTIONAL { ?id rs:jenisRS ?jn .
+                           OPTIONAL { ?jn rdfs:label ?lj }
+                           BIND(COALESCE(?lj, REPLACE(STR(?jn), "^.*/", "")) AS ?jenisRS) }
+                OPTIONAL { ?id rs:tipeRS ?tp .
+                           OPTIONAL { ?tp rdfs:label ?lt }
+                           BIND(COALESCE(?lt, REPLACE(STR(?tp), "^.*/", "")) AS ?tipeRS) }
+
+                BIND(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(COALESCE(STR(?nama), "")), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1") AS ?nama_norm)
+                BIND(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(COALESCE(STR(?alamat), "")), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1") AS ?alamat_norm)
+                BIND(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(CONCAT(COALESCE(STR(?kabKota), ""), " ", COALESCE(STR(?kecamatan), ""), " ", COALESCE(STR(?kelurahan), ""))), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1") AS ?lokasi_norm)
+                BIND(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(CONCAT(COALESCE(STR(?jenisRS), ""), " ", COALESCE(STR(?tipeRS), ""), " ", COALESCE(STR(?kepemilikan), ""))), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1") AS ?profil_norm)
+
+                FILTER(' . implode(' && ', $regex) . ')
+                ' . $f . '
+            }';
     }
 
     // =====================================================================
     // QUERY 3 — SHOW (detail satu RS)
-    // VALUES mengunci satu RS; sisanya OPTIONAL karena tidak semua RS punya datanya.
     // =====================================================================
 
     private function queryDetail(string $iri): string
@@ -300,24 +437,27 @@ class RSSemantic
                 OPTIONAL { ?id rs:tipeRS ?tp .
                            OPTIONAL { ?tp rdfs:label ?lt }
                            BIND(COALESCE(?lt, REPLACE(STR(?tp), "^.*/", "")) AS ?tipeRS) }
-                ' . $this->multi(self::P_LAYANAN, 'layanan')
-                  . $this->multi(self::P_ASURANSI, 'asuransi') . '
-            }';
-    }
 
-    /** Layanan/asuransi (banyak nilai) dikumpulkan jadi satu kolom "a|b|c". */
-    private function multi(string $predikat, string $var): string
-    {
-        return "
                 OPTIONAL {
-                    SELECT ?id (GROUP_CONCAT(DISTINCT ?lbl_$var; separator=\"|\") AS ?$var)
+                    SELECT ?id (GROUP_CONCAT(DISTINCT ?lbl_layanan; separator="|") AS ?layanan)
                     WHERE {
-                        ?id $predikat ?v_$var .
-                        OPTIONAL { ?v_$var rdfs:label ?l_$var }
-                        BIND(COALESCE(STR(?l_$var), REPLACE(STR(?v_$var), \"^.*[/#]\", \"\")) AS ?lbl_$var)
+                        ?id rs:menyediakanLayanan ?v_layanan .
+                        OPTIONAL { ?v_layanan rdfs:label ?l_layanan }
+                        BIND(COALESCE(STR(?l_layanan), REPLACE(STR(?v_layanan), "^.*[/#]", "")) AS ?lbl_layanan)
                     }
                     GROUP BY ?id
-                }";
+                }
+
+                OPTIONAL {
+                    SELECT ?id (GROUP_CONCAT(DISTINCT ?lbl_asuransi; separator="|") AS ?asuransi)
+                    WHERE {
+                        ?id rs:asuransiRekanan ?v_asuransi .
+                        OPTIONAL { ?v_asuransi rdfs:label ?l_asuransi }
+                        BIND(COALESCE(STR(?l_asuransi), REPLACE(STR(?v_asuransi), "^.*[/#]", "")) AS ?lbl_asuransi)
+                    }
+                    GROUP BY ?id
+                }
+            }';
     }
 
     // =====================================================================
@@ -327,13 +467,13 @@ class RSSemantic
     private function queryOpsiLokasi(): string
     {
         return $this->prefixes() . '
-            SELECT DISTINCT ?nilai
+            SELECT DISTINCT ?hasil
             WHERE {
                 ?s a rs:KabKota ;
-                   rdfs:label ?nilai .
-                FILTER(STRLEN(STR(?nilai)) > 0)
+                   rdfs:label ?hasil .
+                FILTER(STRLEN(STR(?hasil)) > 0)
             }
-            ORDER BY ?nilai';
+            ORDER BY ?hasil';
     }
 
     // =====================================================================
@@ -343,19 +483,19 @@ class RSSemantic
     private function queryOpsiJenis(): string
     {
         return $this->prefixes() . '
-            SELECT DISTINCT ?nilai
+            SELECT DISTINCT ?hasil
             WHERE {
                 ?s a rs:JenisRS ;
-                   rdfs:label ?nilai .
-                FILTER(STRLEN(STR(?nilai)) > 0)
+                   rdfs:label ?hasil .
+                FILTER(STRLEN(STR(?hasil)) > 0)
             }
-            ORDER BY ?nilai';
+            ORDER BY ?hasil';
     }
 
     private function ambilOpsi(string $query): array
     {
         $nilai = array_map(
-            fn ($row) => $this->rapikan($row['nilai']['value'] ?? ''),
+            fn ($row) => $this->rapikan($row['hasil']['value'] ?? ''),
             $this->jalankan($query)
         );
 
@@ -366,41 +506,9 @@ class RSSemantic
     }
 
     // =====================================================================
-    // FILTER DROPDOWN (dipakai query index dan query pencarian)
+    // NORMALISASI KEYWORD (PHP, sejajar dengan BIND *_norm di query pencarian)
     // =====================================================================
 
-    /** Filter lokasi, jenis, tipe, kepemilikan, dan BPJS -> baris "FILTER(...)". */
-    private function teksFilter(array $filter): string
-    {
-        $f = [];
-
-        $peta = ['lokasi' => '?kabKota', 'jenis' => '?jenisRS',
-                 'tipe'   => '?tipeRS',  'kepemilikan' => '?kepemilikan'];
-
-        foreach ($peta as $param => $var) {
-            if (!empty($filter[$param])) {
-                $f[] = $this->norm($var) . ' = ' . $this->lit(mb_strtolower($this->rapikan($filter[$param])));
-            }
-        }
-
-        if (!empty($filter['bpjs'])) {
-            $f[] = '(COALESCE(?menerimaBPJS, false) = true || '
-                 . $this->adaLabel(self::P_ASURANSI, 'CONTAINS(LCASE(STR(?lb)), "bpjs kesehatan")') . ')';
-        }
-
-        return implode("\n                ", array_map(fn ($x) => "FILTER($x)", $f));
-    }
-
-    // =====================================================================
-    // NORMALISASI KEYWORD
-    // =====================================================================
-
-    /**
-     * Pembersihan keyword di PHP (HARUS sejajar dengan normSparql di bawah):
-     *   - huruf kecil, buang tanda baca, rapikan spasi
-     *   - "jl" / "jln" -> "jalan"
-     *   - kompres huruf berulang: "siloaam" -> "siloam"
-     */
     private function normKeyword(string $t): string
     {
         $t = mb_strtolower($t);
@@ -408,15 +516,8 @@ class RSSemantic
         $t = preg_replace('/\s+/', ' ', trim($t));
         $t = preg_replace('/\b(jl|jln)\b/', 'jalan', $t);
 
-        // Maksimal 2 huruf sama berurutan (misal: "siloaam" -> "siloam", "metta" tetap "metta")
         return preg_replace('/([a-z])\1{2,}/', '$1$1', $t);
     }
-
-    private function normSparql(string $ekspresi): string
-    {
-        return 'REPLACE(REPLACE(REPLACE(REPLACE(LCASE(' . $ekspresi . '), "[^a-z0-9 ]", " "), "\\\\s+", " "), "\\\\b(jl|jln)\\\\b", "jalan"), "([a-z])\\\\1{2,}", "$1$1")';
-    }
-
 
     private function parseQuery(string $q): array
     {
@@ -431,8 +532,6 @@ class RSSemantic
 
         return array_map(function (string $k) {
             $varian = array_merge([$k], self::SINONIM[$k] ?? []);
-
-            // sinonim juga dinormalisasi supaya sejajar dengan isi _norm
             return array_values(array_unique(array_map(fn ($v) => $this->normKeyword($v), $varian)));
         }, array_values($kata));
     }
@@ -450,25 +549,15 @@ class RSSemantic
              . "PREFIX geo: <http://www.w3.org/2003/01/geo/wgs84_pos#>\n";
     }
 
-    private function teks(array $vars): string
-    {
-        $isi = array_map(fn ($v) => "COALESCE(STR($v), \"\")", $vars);
-        return 'LCASE(CONCAT(' . implode(', " ", ', $isi) . '))';
-    }
-
-    private function adaLabel(string $predikat, string $kondisi): string
-    {
-        return "EXISTS { ?id $predikat ?r . ?r rdfs:label ?lb . FILTER($kondisi) }";
-    }
-
-    private function norm(string $v): string       // huruf kecil + spasi ganda dirapikan
-    {
-        return "LCASE(REPLACE(STR($v), \"\\\\s+\", \" \"))";
-    }
-
-    private function lit(string $s): string        // literal SPARQL aman (anti-injeksi)
+    private function lit(string $s): string
     {
         return '"' . strtr($s, ['\\' => '\\\\', '"' => '\\"', "\n" => '\\n', "\r" => '\\r', "\t" => '\\t']) . '"';
+    }
+
+    private function regexLit(string $pattern): string
+    {
+        $escaped = preg_replace('/([\\\\.^$*+?()[\]{}|])/', '\\\\$1', $pattern);
+        return $this->lit($escaped);
     }
 
     private function rapikan(string $t): string

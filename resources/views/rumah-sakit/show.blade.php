@@ -143,7 +143,7 @@
             @endphp
 
             {{-- Ringkasan --}}
-            <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div style="display: flex; flex-direction: row; margin: 30px; justify-content: space-between;">
 
                 <div class="rounded-xl bg-blue-50 p-5">
                     <p class="text-sm text-blue-700">Total Tempat Tidur</p>
