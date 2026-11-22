@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', $rs['nama'].' - SUMUTCARE')
@@ -34,7 +33,6 @@
     $telHref = $telepon ? preg_replace('/[^\d+]/', '', $telepon) : null;
     $desc = $rs['deskripsi'] ?? null;
     $mapsQuery = trim($nama.', '.$lokasi.', '.$alamat, ', ');
-    // Gunakan nama dan alamat RS agar Google Maps mencari tempat, bukan sekadar titik jalan.
     $mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination='.rawurlencode($mapsQuery);
     $pesanShare = "Haloow! Aku mau berbagi informasi rumah sakit yang mungkin berguna buat kamu.\n\n"
         ."🏥 ".$nama."\n📍 ".($alamat ?: 'Alamat belum tersedia')."\n\n"
@@ -47,46 +45,729 @@
     $bedTerisi = $bedRows->sum(fn($item) => (int)($item['terisi'] ?? 0));
 @endphp
 <style>
-
-
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
-
-.sc-page{font-family:Inter,system-ui,sans-serif;background:#f8fafc;color:#0f172a;min-height:75vh}.sc-page h1,.sc-page h2,.sc-page h3{font-family:'Plus Jakarta Sans',Inter,sans-serif}.sc-container{max-width:1320px;margin:auto;padding:36px 28px 80px}.sc-back{display:inline-flex;align-items:center;gap:8px;color:#5b21b6;font-weight:600;font-size:13px;text-decoration:none;margin-bottom:20px}.sc-card{background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 8px 24px -8px rgba(15,23,42,.06)}.sc-hero{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1.2fr);gap:28px;padding:24px}.sc-photo{width:100%;height:350px;object-fit:cover;border-radius:14px;background:#f1f5f9}.sc-kicker{display:inline-block;padding:7px 12px;background:#f5f3ff;color:#5b21b6;border-radius:999px;font-size:12px;font-weight:700}.sc-title{font-size:clamp(28px,3vw,39px);line-height:1.16;letter-spacing:-.035em;margin:14px 0 12px;font-weight:800}.sc-muted{color:#64748b}.sc-location{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#475569}.sc-description{font-size:14px;line-height:1.8;color:#475569;margin:18px 0}.sc-contacts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}.sc-contact{display:inline-flex;align-items:center;gap:9px;padding:11px 13px;border:1px solid #e2e8f0;border-radius:12px;font-size:13px;font-weight:600;color:#1e293b;text-decoration:none;overflow-wrap:anywhere;background:white}.sc-contact:hover{border-color:#c4b5fd;background:#faf8ff}.sc-contact svg,.sc-tab svg,.sc-btn svg{width:18px;height:18px;flex-shrink:0}.sc-btn{display:inline-flex;justify-content:center;align-items:center;gap:9px;padding:13px 18px;border-radius:12px;background:#5b21b6;color:white;font-weight:700;font-size:13px;text-decoration:none;border:1px solid #5b21b6;cursor:pointer;transition:background .18s,transform .18s}.sc-btn:hover{background:#4c1d95;transform:translateY(-1px)}.sc-btn:disabled{opacity:.6;cursor:wait}.sc-btn-outline{background:white;color:#5b21b6;border-color:#ddd6fe}.sc-btn-outline:hover{background:#f5f3ff}.sc-tabs{display:flex;gap:24px;border-bottom:1px solid #e2e8f0;margin-top:30px;overflow-x:auto}.sc-tab{display:flex;align-items:center;gap:9px;border:0;border-bottom:3px solid transparent;padding:17px 12px;background:transparent;color:#64748b;white-space:nowrap;font-size:14px;font-weight:700;cursor:pointer}.sc-tab[aria-selected=true]{border-bottom-color:#6d28d9;color:#5b21b6}.sc-panel{padding-top:24px;animation:sc-fade .22s ease-out}.sc-panel[hidden]{display:none!important}@keyframes sc-fade{from{opacity:.35;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}.sc-map-grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(275px,.85fr);gap:18px}.sc-map-shell{padding:12px}.sc-map{height:390px;border-radius:13px;background:#e9eff5;overflow:hidden}.sc-distance{padding:25px;display:flex;flex-direction:column;gap:15px}.sc-distance h2{font-size:15px;font-weight:700}.sc-distance-value{font-family:'Plus Jakarta Sans',sans-serif;font-size:clamp(30px,3.5vw,44px);font-weight:800;letter-spacing:-.04em;color:#20165d}.sc-note{font-size:12px;line-height:1.65;color:#64748b}.sc-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.sc-stat{padding:20px}.sc-stat-label{font-size:12px;color:#64748b;margin-bottom:9px}.sc-stat-value{font-size:23px;font-weight:800}.sc-table{width:100%;border-collapse:collapse;font-size:13px}.sc-table th,.sc-table td{padding:14px;text-align:left;border-bottom:1px solid #e2e8f0}.sc-table th{color:#64748b;background:#f8fafc;font-weight:600}.sc-detail{padding:26px}.sc-detail h2{font-size:20px;font-weight:800;margin-bottom:16px}.sc-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sc-fact{border:1px solid #e2e8f0;border-radius:12px;padding:14px}.sc-fact small{display:block;color:#64748b;font-size:12px;margin-bottom:7px}.sc-fact strong{font-size:14px}.sc-foot{margin-top:22px;font-size:12px;color:#64748b}.sc-map-fallback{height:100%;display:flex;align-items:center;justify-content:center;padding:22px;text-align:center;color:#64748b;font-size:14px}.sc-location-status{min-height:18px}.sc-page a:focus-visible,.sc-page button:focus-visible{outline:3px solid #c4b5fd;outline-offset:3px}@media(max-width:850px){.sc-hero,.sc-map-grid{grid-template-columns:1fr}.sc-photo{height:280px}.sc-map{height:360px}.sc-tabs{gap:6px}}@media(max-width:560px){.sc-container{padding:20px 14px 56px}.sc-hero{padding:14px;gap:16px}.sc-photo{height:230px}.sc-contacts{display:grid;grid-template-columns:1fr 1fr}.sc-contact{min-width:0}.sc-contact:last-child{grid-column:1/-1}.sc-tabs{gap:0}.sc-tab{font-size:12px;padding:15px 10px}.sc-tab svg{width:15px;height:15px}.sc-facts{grid-template-columns:1fr}.sc-map{height:310px}}
-
-@media(prefers-reduced-motion:reduce){.sc-panel{animation:none}.sc-btn{transition:none}}
-
-
-
-/* Refined SUMUTCARE layout: readable, spacious and genuinely data-driven */
-
-.sc-page{font-size:15px}.sc-hero{gap:34px;padding:30px;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr)}.sc-description{font-size:15px}.sc-contact{font-size:13px;padding:12px 15px}.sc-whatsapp,.sc-whatsapp:hover{background:#079b61!important;border-color:#079b61!important;color:#fff!important;box-shadow:0 5px 12px rgba(7,155,97,.12)}.sc-whatsapp:hover{background:#078451!important}.sc-whatsapp span{font-size:10px}.sc-tabs{gap:20px}.sc-tab{font-size:14px;text-decoration:none;transition:color .18s}.sc-tab:hover{color:#5b21b6}.sc-count{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:4px 9px;color:#047857;font-size:11px}.sc-section-heading{font-family:'Plus Jakarta Sans',sans-serif;font-size:21px;font-weight:800;letter-spacing:-.025em;margin:0 0 16px}.sc-panel{scroll-margin-top:90px;padding-top:28px}.sc-bed-section{margin-top:22px}.sc-section-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px}.sc-section-head .sc-section-heading{margin-bottom:5px}.sc-availability-badge{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:10px 13px;font-size:12px;color:#047857;font-weight:700;white-space:nowrap}.sc-bed-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding:24px 28px;margin-bottom:20px}.sc-bed-summary>div{border-right:1px solid #e2e8f0}.sc-bed-summary>div:nth-child(3){border:0}.sc-bed-summary .sc-note{grid-column:1/-1}.sc-stat-label{display:block;font-size:12px}.sc-summary-number{display:block;font-family:'Plus Jakarta Sans',sans-serif;font-size:31px;margin-top:7px;line-height:1.2;color:#172033}.sc-green{color:#059669}.sc-bed-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.sc-bed-card{padding:22px;min-width:0;transition:box-shadow .2s,transform .2s}.sc-bed-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px -14px rgba(15,23,42,.2)}.sc-bed-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-height:52px}.sc-bed-top h3{font-family:'Plus Jakarta Sans',sans-serif;font-size:15px;font-weight:700;line-height:1.5}.sc-bed-status{font-size:11px;font-weight:700;border-radius:999px;padding:6px 9px;white-space:nowrap}.is-available{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}.is-low{background:#fffbeb;color:#b45309;border:1px solid #fde68a}.is-full{background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0}.sc-bed-amount{display:flex;justify-content:space-between;gap:8px;align-items:end;margin-top:16px;font-size:12px;color:#64748b}.sc-bed-amount strong{font-size:17px;color:#0f172a;white-space:nowrap}.sc-bed-amount small{font-size:12px;color:#64748b}.sc-bed-track{height:8px;border-radius:999px;background:#eef2f7;overflow:hidden;margin-top:12px}.sc-bed-track>div{height:100%;border-radius:999px;transition:width .4s}.sc-bed-updated{margin-top:12px}.sc-empty{padding:30px;color:#64748b}.sc-detail{margin-top:12px}.sc-map{height:430px}
-
-@media(max-width:1000px){.sc-bed-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sc-hero{grid-template-columns:1fr 1fr}}@media(max-width:850px){.sc-hero,.sc-map-grid{grid-template-columns:1fr}.sc-container{padding:26px 20px 60px}.sc-photo{height:300px}}@media(max-width:600px){.sc-container{padding:20px 14px 48px}.sc-hero{padding:16px}.sc-bed-grid{grid-template-columns:1fr}.sc-bed-summary{gap:12px;padding:18px}.sc-summary-number{font-size:24px}.sc-bed-summary .sc-stat-label{font-size:11px}.sc-section-head{align-items:flex-start;flex-direction:column}.sc-tabs{gap:8px}.sc-tab{font-size:12px;padding:12px 8px}.sc-count{display:none}.sc-contacts{grid-template-columns:1fr}.sc-contact:last-child{grid-column:auto}.sc-map{height:320px}}
-
-/* Contact actions: a single aligned row on desktop, responsive on mobile. */
-
-.sc-page .sc-contacts{display:flex;flex-wrap:nowrap;align-items:stretch;gap:8px;margin-top:22px;width:100%}
-
-.sc-page .sc-contacts .sc-contact{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;max-width:100%;white-space:nowrap;overflow-wrap:normal;font-size:clamp(10px,.83vw,12px);padding:11px 10px;line-height:1.3;text-align:center;flex:0 1 auto}
-
-.sc-page .sc-contacts .sc-whatsapp{flex:0 0 auto;background:#079b61!important;color:#fff!important;border-color:#079b61!important;font-weight:700}
-
-.sc-page .sc-contacts .sc-whatsapp:hover{background:#078451!important}
-
-@media(max-width:1100px){.sc-page .sc-contacts{flex-wrap:wrap}.sc-page .sc-contacts .sc-contact{font-size:12px}}
-
-@media(max-width:600px){.sc-page .sc-contacts{display:flex;flex-wrap:wrap}.sc-page .sc-contacts .sc-contact{white-space:normal;flex:1 1 calc(50% - 8px)}.sc-page .sc-contacts .sc-whatsapp{flex:1 1 100%}}
-
-@media(prefers-reduced-motion:reduce){.sc-bed-card,.sc-bed-track>div{transition:none}}
-
-
-/* Desktop: contact buttons aligned; mobile: wrap gracefully */
-.sc-page .sc-contacts{display:flex;flex-wrap:wrap;gap:9px;align-items:stretch}
-.sc-page .sc-contacts .sc-contact{font-size:12px;white-space:normal;overflow-wrap:anywhere}
-.sc-page .sc-contacts .sc-whatsapp{background:#079b61!important;color:white!important;border-color:#079b61!important}
-.sc-page .sc-contacts .sc-whatsapp:hover{background:#078451!important}
-.sc-page .sc-contact{transition:background .18s,border-color .18s}
-.sc-page .sc-bed-section{display:block}
+.sc-page {
+    font-family:Inter,system-ui,sans-serif;
+    background:#f8fafc;
+    color:#0f172a;
+    min-height:75vh
+}
+.sc-page h1,.sc-page h2,.sc-page h3 {
+    font-family:'Plus Jakarta Sans',Inter,sans-serif
+}
+.sc-container {
+    max-width:1320px;
+    margin:auto;
+    padding:36px 28px 80px
+}
+.sc-back {
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    color:#5b21b6;
+    font-weight:600;
+    font-size:13px;
+    text-decoration:none;
+    margin-bottom:20px
+}
+.sc-card {
+    background:#fff;
+    border:1px solid #e2e8f0;
+    border-radius:20px;
+    box-shadow:0 8px 24px -8px rgba(15,23,42,.06)
+}
+.sc-hero {
+    display:grid;
+    grid-template-columns:minmax(0,1.02fr) minmax(0,1.2fr);
+    gap:28px;
+    padding:24px
+}
+.sc-photo {
+    width:100%;
+    height:350px;
+    object-fit:cover;
+    border-radius:14px;
+    background:#f1f5f9
+}
+.sc-kicker {
+    display:inline-block;
+    padding:7px 12px;
+    background:#f5f3ff;
+    color:#5b21b6;
+    border-radius:999px;
+    font-size:12px;
+    font-weight:700
+}
+.sc-title {
+    font-size:clamp(28px,3vw,39px);
+    line-height:1.16;
+    letter-spacing:-.035em;
+    margin:14px 0 12px;
+    font-weight:800
+}
+.sc-muted {
+    color:#64748b
+}
+.sc-location {
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:14px;
+    font-weight:600;
+    color:#475569
+}
+.sc-description {
+    font-size:14px;
+    line-height:1.8;
+    color:#475569;
+    margin:18px 0
+}
+.sc-contacts {
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-top:22px
+}
+.sc-contact {
+    display:inline-flex;
+    align-items:center;
+    gap:9px;
+    padding:11px 13px;
+    border:1px solid #e2e8f0;
+    border-radius:12px;
+    font-size:13px;
+    font-weight:600;
+    color:#1e293b;
+    text-decoration:none;
+    overflow-wrap:anywhere;
+    background:white
+}
+.sc-contact:hover {
+    border-color:#c4b5fd;
+    background:#faf8ff
+}
+.sc-contact svg,.sc-tab svg,.sc-btn svg {
+    width:18px;
+    height:18px;
+    flex-shrink:0
+}
+.sc-btn {
+    display:inline-flex;
+    justify-content:center;
+    align-items:center;
+    gap:9px;
+    padding:13px 18px;
+    border-radius:12px;
+    background:#5b21b6;
+    color:white;
+    font-weight:700;
+    font-size:13px;
+    text-decoration:none;
+    border:1px solid #5b21b6;
+    cursor:pointer;
+    transition:background .18s,transform .18s
+}
+.sc-btn:hover {
+    background:#4c1d95;
+    transform:translateY(-1px)
+}
+.sc-btn:disabled {
+    opacity:.6;
+    cursor:wait
+}
+.sc-btn-outline {
+    background:white;
+    color:#5b21b6;
+    border-color:#ddd6fe
+}
+.sc-btn-outline:hover {
+    background:#f5f3ff
+}
+.sc-tabs {
+    display:flex;
+    justify-content:center;
+    gap:24px;
+    border-bottom:1px solid #e2e8f0;
+    margin-top:30px;
+    overflow-x:auto
+}
+.sc-tab {
+    display:flex;
+    align-items:center;
+    gap:9px;
+    border:0;
+    border-bottom:3px solid transparent;
+    padding:17px 12px;
+    background:transparent;
+    color:#64748b;
+    white-space:nowrap;
+    font-size:14px;
+    font-weight:700;
+    cursor:pointer
+}
+.sc-tab[aria-selected=true] {
+    border-bottom-color:#6d28d9;
+    color:#5b21b6
+}
+.sc-panel {
+    padding-top:24px;
+    animation:sc-fade .22s ease-out
+}
+.sc-panel[hidden] {
+    display:none!important
+}
+@keyframes sc-fade {
+    from {
+        opacity:.35;
+        transform:translateY(5px)
+    }
+    to {
+        opacity:1;
+        transform:translateY(0)
+    }
+}
+.sc-map-grid {
+    display:grid;
+    grid-template-columns:minmax(0,1.75fr) minmax(275px,.85fr);
+    gap:18px
+}
+.sc-map-shell {
+    padding:12px
+}
+.sc-map {
+    height:390px;
+    border-radius:13px;
+    background:#e9eff5;
+    overflow:hidden
+}
+.sc-distance {
+    padding:30px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    gap:18px
+}
+.sc-distance h2 {
+    font-size:15px;
+    font-weight:700
+}
+.sc-distance-value {
+    font-family:'Plus Jakarta Sans',sans-serif;
+    font-size:clamp(30px,3.5vw,44px);
+    font-weight:800;
+    letter-spacing:-.04em;
+    color:#20165d
+}
+.sc-note {
+    font-size:12px;
+    line-height:1.65;
+    color:#64748b
+}
+.sc-info-grid {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:14px
+}
+.sc-stat {
+    padding:20px
+}
+.sc-stat-label {
+    font-size:12px;
+    color:#64748b;
+    margin-bottom:9px
+}
+.sc-stat-value {
+    font-size:23px;
+    font-weight:800
+}
+.sc-table {
+    width:100%;
+    border-collapse:collapse;
+    font-size:13px
+}
+.sc-table th,.sc-table td {
+    padding:14px;
+    text-align:left;
+    border-bottom:1px solid #e2e8f0
+}
+.sc-table th {
+    color:#64748b;
+    background:#f8fafc;
+    font-weight:600
+}
+.sc-detail {
+    padding:26px
+}
+.sc-detail h2 {
+    font-size:20px;
+    font-weight:800;
+    margin-bottom:16px
+}
+.sc-facts {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px
+}
+.sc-fact {
+    border:1px solid #e2e8f0;
+    border-radius:12px;
+    padding:14px
+}
+.sc-fact small {
+    display:block;
+    color:#64748b;
+    font-size:12px;
+    margin-bottom:7px
+}
+.sc-fact strong {
+    font-size:14px
+}
+.sc-foot {
+    margin-top:22px;
+    font-size:12px;
+    color:#64748b
+}
+.sc-map-fallback {
+    height:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:22px;
+    text-align:center;
+    color:#64748b;
+    font-size:14px
+}
+.sc-location-status {
+    margin:0;
+    min-height:0
+}
+.sc-location-status:empty {
+    display:none
+}
+.sc-page a:focus-visible,.sc-page button:focus-visible {
+    outline:3px solid #c4b5fd;
+    outline-offset:3px
+}
+@media(max-width:850px) {
+    .sc-hero,.sc-map-grid {
+        grid-template-columns:1fr
+    }
+    .sc-photo {
+        height:280px
+    }
+    .sc-map {
+        height:360px
+    }
+    .sc-tabs {
+        gap:6px
+    }
+}
+@media(max-width:560px) {
+    .sc-tabs {
+        justify-content:flex-start
+    }
+    .sc-container {
+        padding:20px 14px 56px
+    }
+    .sc-hero {
+        padding:14px;
+        gap:16px
+    }
+    .sc-photo {
+        height:230px
+    }
+    .sc-contacts {
+        display:grid;
+        grid-template-columns:1fr 1fr
+    }
+    .sc-contact {
+        min-width:0
+    }
+    .sc-contact:last-child {
+        grid-column:1/-1
+    }
+    .sc-tabs {
+        gap:0
+    }
+    .sc-tab {
+        font-size:12px;
+        padding:15px 10px
+    }
+    .sc-tab svg {
+        width:15px;
+        height:15px
+    }
+    .sc-facts {
+        grid-template-columns:1fr
+    }
+    .sc-map {
+        height:310px
+    }
+}
+@media(prefers-reduced-motion:reduce) {
+    .sc-panel {
+        animation:none
+    }
+    .sc-btn {
+        transition:none
+    }
+}
+.sc-page {
+    font-size:15px
+}
+.sc-hero {
+    gap:34px;
+    padding:30px;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.32fr)
+}
+.sc-description {
+    font-size:15px
+}
+.sc-contact {
+    font-size:13px;
+    padding:12px 15px
+}
+.sc-whatsapp,.sc-whatsapp:hover {
+    background:#079b61!important;
+    border-color:#079b61!important;
+    color:#fff!important;
+    box-shadow:0 5px 12px rgba(7,155,97,.12)
+}
+.sc-whatsapp:hover {
+    background:#078451!important
+}
+.sc-whatsapp span {
+    font-size:10px
+}
+.sc-tabs {
+    gap:20px
+}
+.sc-tab {
+    font-size:14px;
+    text-decoration:none;
+    transition:color .18s
+}
+.sc-tab:hover {
+    color:#5b21b6
+}
+.sc-count {
+    background:#ecfdf5;
+    border:1px solid #a7f3d0;
+    border-radius:999px;
+    padding:4px 9px;
+    color:#047857;
+    font-size:11px
+}
+.sc-section-heading {
+    font-family:'Plus Jakarta Sans',sans-serif;
+    font-size:21px;
+    font-weight:800;
+    letter-spacing:-.025em;
+    margin:0 0 16px
+}
+.sc-panel {
+    scroll-margin-top:90px;
+    padding-top:28px
+}
+.sc-bed-section {
+    margin-top:22px
+}
+.sc-section-head {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:16px;
+    margin-bottom:20px
+}
+.sc-section-head .sc-section-heading {
+    margin-bottom:5px
+}
+.sc-availability-badge {
+    background:#ecfdf5;
+    border:1px solid #a7f3d0;
+    border-radius:999px;
+    padding:10px 13px;
+    font-size:12px;
+    color:#047857;
+    font-weight:700;
+    white-space:nowrap
+}
+.sc-bed-summary {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:20px;
+    padding:24px 28px;
+    margin-bottom:20px
+}
+.sc-bed-summary>div {
+    border-right:1px solid #e2e8f0
+}
+.sc-bed-summary>div:nth-child(3) {
+    border:0
+}
+.sc-bed-summary .sc-note {
+    grid-column:1/-1
+}
+.sc-stat-label {
+    display:block;
+    font-size:12px
+}
+.sc-summary-number {
+    display:block;
+    font-family:'Plus Jakarta Sans',sans-serif;
+    font-size:31px;
+    margin-top:7px;
+    line-height:1.2;
+    color:#172033
+}
+.sc-green {
+    color:#059669
+}
+.sc-bed-grid {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:18px
+}
+.sc-bed-card {
+    padding:22px;
+    min-width:0;
+    transition:box-shadow .2s,transform .2s
+}
+.sc-bed-card:hover {
+    transform:translateY(-2px);
+    box-shadow:0 12px 28px -14px rgba(15,23,42,.2)
+}
+.sc-bed-top {
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:10px;
+    min-height:52px
+}
+.sc-bed-top h3 {
+    font-family:'Plus Jakarta Sans',sans-serif;
+    font-size:15px;
+    font-weight:700;
+    line-height:1.5
+}
+.sc-bed-status {
+    font-size:11px;
+    font-weight:700;
+    border-radius:999px;
+    padding:6px 9px;
+    white-space:nowrap
+}
+.is-available {
+    background:#ecfdf5;
+    color:#047857;
+    border:1px solid #a7f3d0
+}
+.is-low {
+    background:#fffbeb;
+    color:#b45309;
+    border:1px solid #fde68a
+}
+.is-full {
+    background:#f1f5f9;
+    color:#64748b;
+    border:1px solid #e2e8f0
+}
+.sc-bed-amount {
+    display:flex;
+    justify-content:space-between;
+    gap:8px;
+    align-items:end;
+    margin-top:16px;
+    font-size:12px;
+    color:#64748b
+}
+.sc-bed-amount strong {
+    font-size:17px;
+    color:#0f172a;
+    white-space:nowrap
+}
+.sc-bed-amount small {
+    font-size:12px;
+    color:#64748b
+}
+.sc-bed-track {
+    height:8px;
+    border-radius:999px;
+    background:#eef2f7;
+    overflow:hidden;
+    margin-top:12px
+}
+.sc-bed-track>div {
+    height:100%;
+    border-radius:999px;
+    transition:width .4s
+}
+.sc-bed-updated {
+    margin-top:12px
+}
+.sc-empty {
+    padding:30px;
+    color:#64748b
+}
+.sc-detail {
+    margin-top:12px
+}
+.sc-map {
+    height:430px
+}
+@media(max-width:1000px) {
+    .sc-bed-grid {
+        grid-template-columns:repeat(2,minmax(0,1fr))
+    }
+    .sc-hero {
+        grid-template-columns:1fr 1fr
+    }
+}
+@media(max-width:850px) {
+    .sc-hero,.sc-map-grid {
+        grid-template-columns:1fr
+    }
+    .sc-container {
+        padding:26px 20px 60px
+    }
+    .sc-photo {
+        height:300px
+    }
+}
+@media(max-width:600px) {
+    .sc-container {
+        padding:20px 14px 48px
+    }
+    .sc-hero {
+        padding:16px
+    }
+    .sc-bed-grid {
+        grid-template-columns:1fr
+    }
+    .sc-bed-summary {
+        gap:12px;
+        padding:18px
+    }
+    .sc-summary-number {
+        font-size:24px
+    }
+    .sc-bed-summary .sc-stat-label {
+        font-size:11px
+    }
+    .sc-section-head {
+        align-items:flex-start;
+        flex-direction:column
+    }
+    .sc-tabs {
+        gap:8px
+    }
+    .sc-tab {
+        font-size:12px;
+        padding:12px 8px
+    }
+    .sc-count {
+        display:none
+    }
+    .sc-contacts {
+        grid-template-columns:1fr
+    }
+    .sc-contact:last-child {
+        grid-column:auto
+    }
+    .sc-map {
+        height:320px
+    }
+}
+.sc-page .sc-contacts {
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:stretch;
+    gap:8px;
+    margin-top:22px;
+    width:100%
+}
+.sc-page .sc-contacts .sc-contact {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    min-width:0;
+    max-width:100%;
+    white-space:nowrap;
+    overflow-wrap:normal;
+    font-size:clamp(10px,.83vw,12px);
+    padding:11px 10px;
+    line-height:1.3;
+    text-align:center;
+    flex:0 1 auto
+}
+.sc-page .sc-contacts .sc-whatsapp {
+    flex:0 0 auto;
+    background:#079b61!important;
+    color:#fff!important;
+    border-color:#079b61!important;
+    font-weight:700
+}
+.sc-page .sc-contacts .sc-whatsapp:hover {
+    background:#078451!important
+}
+@media(max-width:1100px) {
+    .sc-page .sc-contacts {
+        flex-wrap:wrap
+    }
+    .sc-page .sc-contacts .sc-contact {
+        font-size:12px
+    }
+}
+@media(max-width:600px) {
+    .sc-page .sc-contacts {
+        display:flex;
+        flex-wrap:wrap
+    }
+    .sc-page .sc-contacts .sc-contact {
+        white-space:normal;
+        flex:1 1 calc(50% - 8px)
+    }
+    .sc-page .sc-contacts .sc-whatsapp {
+        flex:1 1 100%
+    }
+}
+@media(prefers-reduced-motion:reduce) {
+    .sc-bed-card,.sc-bed-track>div {
+        transition:none
+    }
+}
+.sc-page .sc-contacts {
+    display:flex;
+    flex-wrap:wrap;
+    gap:9px;
+    align-items:stretch
+}
+.sc-page .sc-contacts .sc-contact {
+    font-size:12px;
+    white-space:normal;
+    overflow-wrap:anywhere
+}
+.sc-page .sc-contacts .sc-whatsapp {
+    background:#079b61!important;
+    color:white!important;
+    border-color:#079b61!important
+}
+.sc-page .sc-contacts .sc-whatsapp:hover {
+    background:#078451!important
+}
+.sc-page .sc-contact {
+    transition:background .18s,border-color .18s
+}
+.sc-page .sc-bed-section {
+    display:block
+}
+.sc-travel-time {
+    font-size:13px;
+    font-weight:700;
+    color:#5b21b6;
+    min-height:18px
+}
 </style>
 <main class="sc-page" vocab="https://schema.org/"
       prefix="rs: https://XtraHealth.id/rs-sumut/ontology#"
@@ -131,13 +812,13 @@
     <aside class="sc-card sc-distance">
      <h2>⌖ Jarak dari lokasi Anda</h2>
      <div class="sc-distance-value" id="sc-distance-value" aria-live="polite">— km</div>
-     <p class="sc-note">Jarak dari lokasi anda menuju ke Rumah Sakit tujuan</p>
-     <a class="sc-btn" href="{{ $mapsUrl }}" target="_blank" rel="noopener noreferrer">↗ Tunjukkan Arah (Google Maps)</a>
+     <p class="sc-note">Jarak perjalanan mengikuti jalan raya menuju rumah sakit.</p>
+      <div class="sc-travel-time" id="sc-travel-time" aria-live="polite"></div>
+     <a class="sc-btn" id="sc-directions-link" href="{{ $mapsUrl }}" target="_blank" rel="noopener noreferrer">↗ Tunjukkan Arah (Google Maps)</a>
      <button class="sc-btn sc-btn-outline" id="sc-distance-button" type="button" @disabled(!$koordinatValid)>⌖ Hitung Jarak dari Lokasi Saya</button>
-     <p class="sc-note sc-location-status" id="sc-location-status" role="status">{{ $koordinatValid ? 'Izinkan akses lokasi saat diminta browser.' : 'Koordinat RS belum tersedia.' }}</p>
+     <p class="sc-note sc-location-status" id="sc-location-status" role="status">{{ $koordinatValid ? '' : 'Koordinat RS belum tersedia.' }}</p>
     </aside>
    </div>
-   @if($alamat)<p class="sc-foot">📍 <span property="address">{{ $alamat }}</span></p>@endif
   </section>
   <section class="sc-panel sc-bed-section" id="sc-panel-bed">
    <div class="sc-section-head">
@@ -197,7 +878,6 @@
      @if($alamat)<div class="sc-fact"><small>Alamat</small><strong>{{ $alamat }}</strong></div>@endif
      @if(!empty($rs['kodeSarana']))<div class="sc-fact"><small>Kode sarana</small><strong>{{ $rs['kodeSarana'] }}</strong></div>@endif
     </div>
-    {{-- INFORMASI KOTA --}}
 
     @if(!empty($infoKota))
 
@@ -216,7 +896,7 @@
                         </span>
                     </h2>
 
-                    @if($infoKota['abstrak'])
+                    @if(!empty($infoKota['abstrak']))
                         <p class="mt-1 line-clamp-2 text-xs text-gray-400">
                             {{ $infoKota['abstrak'] }}
                         </p>
@@ -232,7 +912,7 @@
                         </p>
                     </div>
 
-                    @if($infoKota['populasi'])
+                    @if(!empty($infoKota['populasi']))
                         <div class="flex-1 px-4 py-2 text-center">
                             <p class="text-xs text-gray-500">Populasi</p>
                             <p class="text-base font-bold text-brand">
@@ -277,35 +957,156 @@
 @if($koordinatValid)
 <script>
 window.initHospitalMap = function () {
- const el=document.getElementById('sc-hospital-map');
- const button=document.getElementById('sc-distance-button');
- const status=document.getElementById('sc-location-status');
- const distance=document.getElementById('sc-distance-value');
- const dest={lat:Number(@json((float)$lat)),lng:Number(@json((float)$lon))};
- const map=new google.maps.Map(el,{center:dest,zoom:14,mapTypeControl:false,streetViewControl:false,fullscreenControl:true});
- new google.maps.Marker({map,position:dest,title:@json($nama)});
- let line=null,originMarker=null;
- button.addEventListener('click',function(){
-  if(!navigator.geolocation){status.textContent='Browser tidak mendukung GPS.';return;}
-  button.disabled=true;status.textContent='Membaca lokasi Anda…';
-  navigator.geolocation.getCurrentPosition(function(pos){
-   const origin={lat:pos.coords.latitude,lng:pos.coords.longitude};
-   const rad=x=>x*Math.PI/180;
-   const dlat=rad(dest.lat-origin.lat),dlon=rad(dest.lng-origin.lng);
-   const a=Math.sin(dlat/2)**2+Math.cos(rad(origin.lat))*Math.cos(rad(dest.lat))*Math.sin(dlon/2)**2;
-   const km=6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
-   distance.textContent=new Intl.NumberFormat('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2}).format(km)+' km';
-   if(line)line.setMap(null);
-   if(originMarker)originMarker.setMap(null);
-   originMarker=new google.maps.Marker({map,position:origin,title:'Lokasi Anda',icon:{path:google.maps.SymbolPath.CIRCLE,scale:8,fillColor:'#2563eb',fillOpacity:1,strokeColor:'#fff',strokeWeight:3}});
-   line=new google.maps.Polyline({map,path:[origin,dest],strokeColor:'#2563eb',strokeOpacity:0.9,strokeWeight:3});
-   const bounds=new google.maps.LatLngBounds();bounds.extend(origin);bounds.extend(dest);map.fitBounds(bounds,55);
-   status.textContent='';button.disabled=false;
-  },function(error){
-   const msg={1:'Izin lokasi ditolak. Aktifkan izin lokasi browser.',2:'Lokasi tidak tersedia.',3:'Pencarian lokasi terlalu lama.'};
-   status.textContent=msg[error.code]||'Gagal membaca lokasi.';button.disabled=false;
-  },{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
- });
+    const mapElement = document.getElementById('sc-hospital-map');
+    const button = document.getElementById('sc-distance-button');
+    const status = document.getElementById('sc-location-status');
+    const distance = document.getElementById('sc-distance-value');
+    const travelTime = document.getElementById('sc-travel-time');
+    const directionsLink = document.getElementById('sc-directions-link');
+    const destination = {
+        lat: Number(@json((float) $lat)),
+        lng: Number(@json((float) $lon))
+    };
+
+    const map = new google.maps.Map(mapElement, {
+        center: destination,
+        zoom: 14,
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: true
+    });
+
+    new google.maps.Marker({
+        map,
+        position: destination,
+        title: @json($nama)
+    });
+
+    let originMarker = null;
+    let routeLine = null;
+
+    button.addEventListener('click', function () {
+        if (!navigator.geolocation) {
+            status.textContent = 'Browser tidak mendukung GPS.';
+            return;
+        }
+
+        button.disabled = true;
+        distance.textContent = '— km';
+        travelTime.textContent = '';
+        status.textContent = 'Membaca lokasi Anda…';
+
+        navigator.geolocation.getCurrentPosition(async function (position) {
+            const origin = {
+                lat: position.coords.latitude,
+                lng: position.coords.longitude
+            };
+
+            if (originMarker) originMarker.setMap(null);
+            if (routeLine) {
+                routeLine.setMap(null);
+                routeLine = null;
+            }
+
+            originMarker = new google.maps.Marker({
+                map,
+                position: origin,
+                title: 'Lokasi Anda',
+                icon: {
+                    path: google.maps.SymbolPath.CIRCLE,
+                    scale: 8,
+                    fillColor: '#2563eb',
+                    fillOpacity: 1,
+                    strokeColor: '#ffffff',
+                    strokeWeight: 3
+                }
+            });
+
+            directionsLink.href = 'https://www.google.com/maps/dir/?api=1'
+                + '&origin=' + encodeURIComponent(origin.lat + ',' + origin.lng)
+                + '&destination=' + encodeURIComponent(@json($mapsQuery))
+                + '&travelmode=driving';
+
+            status.textContent = 'Menghitung rute jalan raya…';
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 15000);
+
+            try {
+                const coordinates = [
+                    origin.lng + ',' + origin.lat,
+                    destination.lng + ',' + destination.lat
+                ].join(';');
+                const url = 'https://router.project-osrm.org/route/v1/driving/'
+                    + coordinates + '?overview=full&geometries=geojson&steps=false';
+                const response = await fetch(url, {
+                    signal: controller.signal,
+                    headers: { Accept: 'application/json' }
+                });
+
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const data = await response.json();
+                const route = data.routes && data.routes[0];
+
+                if (data.code !== 'Ok' || !route || !route.geometry || !Array.isArray(route.geometry.coordinates)) {
+                    throw new Error(data.code || 'Rute tidak tersedia');
+                }
+
+                const path = route.geometry.coordinates.map(function (point) {
+                    return { lat: point[1], lng: point[0] };
+                });
+
+                if (path.length < 2) throw new Error('Geometri rute tidak tersedia');
+
+                routeLine = new google.maps.Polyline({
+                    map,
+                    path,
+                    strokeColor: '#5b21b6',
+                    strokeOpacity: 0.95,
+                    strokeWeight: 5
+                });
+
+                const bounds = new google.maps.LatLngBounds();
+                path.forEach(point => bounds.extend(point));
+                map.fitBounds(bounds, 48);
+
+                distance.textContent = new Intl.NumberFormat('id-ID', {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1
+                }).format(route.distance / 1000) + ' km';
+
+                const minutes = Math.max(1, Math.ceil(route.duration / 60));
+                const hours = Math.floor(minutes / 60);
+                const remainingMinutes = minutes % 60;
+                travelTime.textContent = 'Estimasi berkendara: '
+                    + (hours ? hours + ' jam ' : '')
+                    + (remainingMinutes ? remainingMinutes + ' menit' : '');
+                status.textContent = '';
+            } catch (error) {
+                distance.textContent = '— km';
+                travelTime.textContent = '';
+                const bounds = new google.maps.LatLngBounds();
+                bounds.extend(origin);
+                bounds.extend(destination);
+                map.fitBounds(bounds, 48);
+                status.textContent = 'Rute jalan belum dapat dimuat. Gunakan Tunjukkan Arah untuk melihat navigasi di Google Maps.';
+            } finally {
+                clearTimeout(timeout);
+                button.disabled = false;
+            }
+        }, function (error) {
+            const messages = {
+                1: 'Izin lokasi ditolak. Aktifkan izin lokasi browser.',
+                2: 'Lokasi tidak tersedia.',
+                3: 'Pencarian lokasi terlalu lama.'
+            };
+            status.textContent = messages[error.code] || 'Gagal membaca lokasi.';
+            button.disabled = false;
+        }, {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 30000
+        });
+    });
 };
 </script>
 <script async src="https://maps.googleapis.com/maps/api/js?key={{ urlencode(config('services.google_maps.key')) }}&callback=initHospitalMap&v=weekly"></script>
