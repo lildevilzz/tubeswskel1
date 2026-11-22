@@ -26,7 +26,7 @@
                 </div>
             @else
                 <div class="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-@foreach ($dokter as $d)
+            @foreach ($dokter as $d)
                         <article class="flex flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:shadow-md">
                             {{-- Nama Dokter di Paling Atas --}}
                             <h2 class="text-lg font-bold leading-snug text-gray-900">
