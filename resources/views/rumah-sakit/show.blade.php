@@ -70,10 +70,6 @@
         ? $bpjs
         : in_array(strtolower(trim((string)$bpjs)), ['1', 'true', 'ya', 'yes', 'aktif', 'tersedia'], true);
 
-    if ($bpjsAktif && !$asuransiList->contains(fn($item) => stripos($item, 'bpjs') !== false)) {
-        $asuransiList->prepend('BPJS Kesehatan');
-    }
-
     $rawLayanan = $layanan ?? ($rs['layanan'] ?? []);
     if (is_string($rawLayanan)) {
         $layananList = collect(explode(',', $rawLayanan))
