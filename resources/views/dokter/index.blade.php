@@ -101,10 +101,7 @@
                 {{ $jumlahHari > 0 ? $jumlahHari . ' Hari Praktik' : 'Jadwal Tersedia' }}
             </span>
 
-            <span class="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700">
-                <span class="h-2 w-2 rounded-full bg-brand"></span>
-                Aktif Praktik
-            </span>
+          
         </div>
 
         <div class="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">

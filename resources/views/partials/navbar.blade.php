@@ -1,6 +1,29 @@
-
 @php
-    $spesialis = config('sumutcare.spesialis');
+    try {
+        $rawSpesialis = app(\App\Services\DokterSemantic::class)
+            ->opsiFilter()['spesialisasi'] ?? [];
+    } catch (\Throwable $e) {
+        report($e);
+        $rawSpesialis = [];
+    }
+
+    // Ambil maksimal 16 spesialisasi yang rapi dari data scraping, lalu percantik teks tampilannya
+    $spesialisMenu = [];
+    foreach ($rawSpesialis as $slug) {
+        // Lewati data scraping yang kepanjangan / kalimat nyasar
+        if (strlen($slug) > 35 || str_contains($slug, 'adalah')) {
+            continue;
+        }
+
+        $label = preg_replace('/^spesialisasi-/', 'Spesialis ', $slug);
+        $label = ucwords(str_replace('-', ' ', $label));
+
+        $spesialisMenu[$slug] = $label;
+
+        if (count($spesialisMenu) >= 16) {
+            break;
+        }
+    }
 
     try {
         $kabkota = app(\App\Services\RSSemantic::class)
@@ -55,22 +78,30 @@
 
         @if ($dokterTersedia)
             <div class="mt-6 grid grid-flow-col grid-rows-8 gap-x-10">
-                @foreach ($spesialis as $item)
-                    <a href="{{ route('dokter.index', ['spesialisasi' => $item]) }}"
+                @forelse ($spesialisMenu as $slug => $label)
+                    <a href="{{ route('dokter.index', ['spesialisasi' => $slug]) }}"
                         class="flex items-center justify-between gap-4 rounded-md px-3 py-2 text-sm font-bold hover:bg-sky/10">
-                        <span>{{ $item }}</span>
+                        <span>{{ $label }}</span>
                         <svg class="h-4 w-4 shrink-0 text-sky"
                             viewBox="0 0 20 20" fill="none"
                             stroke="currentColor" stroke-width="3">
                             <path d="M7 4l6 6-6 6"/>
                         </svg>
                     </a>
-                @endforeach
+                @empty
+                    <p class="px-3 py-2 text-sm text-gray-500">
+                        Data spesialisasi belum tersedia
+                    </p>
+                @endforelse
             </div>
 
             <a href="{{ route('dokter.index') }}"
                 class="mt-6 inline-flex items-center gap-3 font-semibold text-sky">
                 Lihat Semua Dokter
+                <svg class="h-6 w-6" viewBox="0 0 24 24"
+                    fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 12h16M14 6l6 6-6 6"/>
+                </svg>
             </a>
         @else
             <p class="mt-6 text-sm text-gray-500">
