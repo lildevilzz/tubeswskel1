@@ -26,5 +26,7 @@
     @include('partials.navbar')
 
     @yield('content')
+    
+    @include('partials.chatbot')
 </body>
 </html>
