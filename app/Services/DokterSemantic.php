@@ -10,25 +10,57 @@ class DokterSemantic
     public ?string $queryCari = null;
     public ?string $queryHitung = null;
 
+    // =====================================================================
+    // API PUBLIK
+    // =====================================================================
+
     /** Pencarian + paginasi dokter (nama, spesialisasi, rumah sakit, lokasi, hari praktik). */
     public function cariHalaman(array $filter = [], int $halaman = 1, int $perHalaman = 12): array
     {
         $perHalaman = max(1, $perHalaman);
 
-        $this->queryHitung = $this->sparqlHitung($filter);
-        $total = (int) ($this->jalankan($this->queryHitung)[0]['total']['value'] ?? 0);
+        $this->queryCari   = $this->queryIndexStatis();
+        $this->queryHitung = $this->queryIndexHitungStatis();
 
+        $kandidat = $this->petakan($this->jalankan($this->queryCari));
+
+        $q = trim((string) ($filter['q'] ?? ''));
+        $kataList = $q !== ''
+            ? preg_split('/[\s,.\/]+/u', mb_strtolower($q, 'UTF-8'), -1, PREG_SPLIT_NO_EMPTY)
+            : [];
+
+        $hasil = [];
+        foreach ($kandidat as $dokter) {
+            if (!$this->cocokFilter($dokter, $filter)) {
+                continue;
+            }
+
+            if ($kataList) {
+                $skor = $this->hitungSkor($dokter, $kataList);
+                if ($skor === null) {
+                    continue;
+                }
+                $dokter['skor'] = $skor;
+            }
+
+            unset($dokter['_hari']);
+            $hasil[] = $dokter;
+        }
+
+        if ($kataList && $hasil) {
+            usort($hasil, fn (array $a, array $b) =>
+                ($b['skor'] ?? 0) <=> ($a['skor'] ?? 0)
+                ?: strcmp((string) $a['nama'], (string) $b['nama'])
+                ?: strcmp((string) $a['id'], (string) $b['id'])
+            );
+        }
+
+        $total    = count($hasil);
         $terakhir = max(1, (int) ceil($total / $perHalaman));
         $halaman  = min(max(1, $halaman), $terakhir);
 
-        $this->queryCari = $this->sparqlDaftar(
-            $filter,
-            $perHalaman,
-            ($halaman - 1) * $perHalaman
-        );
-
         return [
-            'data'            => $total > 0 ? $this->petakan($this->jalankan($this->queryCari)) : [],
+            'data'            => array_slice($hasil, ($halaman - 1) * $perHalaman, $perHalaman),
             'total'           => $total,
             'halaman'         => $halaman,
             'perHalaman'      => $perHalaman,
@@ -40,18 +72,17 @@ class DokterSemantic
     public function temukan(string $id): ?array
     {
         $iri = $this->buatIri($id);
-
         if ($iri === null) {
             return null;
         }
 
-        $hasil = $this->petakan($this->jalankan($this->sparqlDetail($iri)));
-
+        $hasil = $this->petakan($this->jalankan($this->queryDetail($iri)));
         if (empty($hasil)) {
             return null;
         }
 
         $dokter = $hasil[0];
+        unset($dokter['_hari']);
         $dokter['jadwalList'] = $this->ambilJadwal($iri);
 
         return $dokter;
@@ -61,231 +92,38 @@ class DokterSemantic
     public function berdasarkanRumahSakit(string $rsId, int $limit = 50): array
     {
         $iri = $this->buatIri($rsId);
-
         if ($iri === null) {
             return [];
         }
 
-        return $this->petakan(
-            $this->jalankan($this->sparqlBerdasarkanRumahSakit($iri, max(1, $limit)))
-        );
+        return array_map(function (array $d) {
+            unset($d['_hari']);
+            return $d;
+        }, $this->petakan($this->jalankan($this->queryBerdasarkanRumahSakit($iri, max(1, $limit)))));
     }
 
     /** Opsi dropdown spesialisasi & lokasi langsung dari graf RDF. */
     public function opsiFilter(): array
     {
-        $opsi = ['spesialisasi' => [], 'lokasi' => []];
-
-        foreach ($this->jalankan($this->sparqlOpsiFilter()) as $row) {
-            $kunci = $row['kunci']['value'] ?? null;
-            $nilai = $row['nilai']['value'] ?? null;
-
-            if ($nilai === null || !array_key_exists($kunci, $opsi)) {
-                continue;
-            }
-
-            $bersih = $kunci === 'spesialisasi'
-                ? $this->bersihkanLabel($nilai)
-                : $this->rapikan($nilai);
-
-            if ($bersih !== '') {
-                // key huruf kecil => otomatis unik tanpa peduli kapitalisasi
-                $opsi[$kunci][mb_strtolower($bersih, 'UTF-8')] ??= $bersih;
-            }
-        }
-
-        foreach ($opsi as $kunci => $daftar) {
-            $daftar = array_values($daftar);
-            natcasesort($daftar);
-            $opsi[$kunci] = array_values($daftar);
-        }
-
-        return $opsi;
-    }
-
-    // ============ JADWAL ============
-
-    private function ambilJadwal(string $iri): array
-    {
-        $urutanHari = [
-            'senin' => 1, 'selasa' => 2, 'rabu' => 3, 'kamis' => 4,
-            'jumat' => 5, 'sabtu' => 6, 'minggu' => 7,
+        return [
+            'spesialisasi' => $this->ambilOpsi($this->queryOpsiSpesialisasi(), true),
+            'lokasi'       => $this->ambilOpsi($this->queryOpsiLokasi(), false),
         ];
-
-        return collect($this->jalankan($this->sparqlJadwal($iri)))
-            ->map(fn ($r) => [
-                'hari' => $r['hari']['value'] ?? '-',
-                'jam'  => $r['jam']['value'] ?? '-',
-            ])
-            ->sortBy(fn ($item) => $urutanHari[mb_strtolower(trim($item['hari']))] ?? 99)
-            ->values()
-            ->all();
-    }
-
-    // ============ EKSEKUSI ============
-
-    private function jalankan(string $query): array
-    {
-        $endpoint = config('services.jena.sparql_endpoint');
-
-        $ambil = fn () => Http::timeout(15)
-            ->asForm()
-            ->accept('application/sparql-results+json')
-            ->post($endpoint, ['query' => $query])
-            ->throw()
-            ->json('results.bindings', []);
-
-        $menit = (int) config('services.jena.cache_menit', 10);
-
-        return $menit > 0
-            ? Cache::remember('sparql_dokter:' . md5($query), now()->addMinutes($menit), $ambil)
-            : $ambil();
-    }
-
-    // ============ PEMETAAN HASIL ============
-
-    private function petakan(array $bindings): array
-    {
-        return collect($bindings)
-            ->map(function (array $row) {
-                $v = fn (string $key) => $row[$key]['value'] ?? null;
-
-                $uri     = $v('id') ?? '';
-                $rsUri   = $v('rsId') ?? '';
-                $sub     = $this->bersihkanLabel($v('subspesialisasi'));
-                $skorRaw = $v('skorMax') ?? $v('skor');
-
-                return [
-                    'id'              => basename(parse_url($uri, PHP_URL_PATH) ?: $uri),
-                    'uri'             => $uri,
-                    'nama'            => $v('nama') ?? '',
-                    'spesialisasi'    => $this->formatSpesialisasi($v('spesialisasi')),
-                    'subspesialisasi' => $sub !== '' ? $sub : null,
-                    'jadwalText'      => $v('jadwalText'),
-                    'rsId'            => $rsUri ? basename(parse_url($rsUri, PHP_URL_PATH) ?: $rsUri) : null,
-                    'rsNama'          => $v('rsNama'),
-                    'lokasi'          => $v('kabKota'),
-                    'alamat'          => $v('alamat'),
-                    'telepon'         => $v('telepon'),
-                    'sumberUrl'       => $v('sumberUrl'),
-                    'isDummyData'     => in_array(strtolower((string) $v('isDummyData')), ['true', '1'], true),
-                    'skor'            => $skorRaw !== null ? (int) $skorRaw : null,
-                ];
-            })
-            ->unique('id')
-            ->values()
-            ->all();
-    }
-
-    // ============ UTILITAS TEKS ============
-
-    private function rapikan(string $t): string
-    {
-        return trim(preg_replace('/\s+/u', ' ', $t));
-    }
-
-    private function formatSpesialisasi(?string $raw): string
-    {
-        $bersih = $this->bersihkanLabel($raw);
-
-        return $bersih !== '' ? $bersih : 'Umum';
-    }
-
-    private function bersihkanLabel(?string $raw): string
-    {
-        $val = trim((string) $raw);
-
-        if ($val === '') {
-            return '';
-        }
-
-        if (str_contains($val, '#') || str_contains($val, '/')) {
-            $parts = preg_split('/[#\/]/', $val);
-            $val = end($parts) ?: $val;
-        }
-
-        $val = preg_replace('/^spesialisasi-/i', '', $val);
-        $val = str_replace('-', ' ', $val);
-        $val = preg_replace('/^dokter\s+/i', '', $val);
-        $val = $this->rapikan($val);
-
-        if ($val === '') {
-            return '';
-        }
-
-        $kataSambung = ['dan', 'di', 'ke', 'dari', 'yang', 'atau'];
-
-        return preg_replace_callback('/\S+/u', function (array $m) use ($kataSambung): string {
-            $kata  = $m[0];
-            $lower = mb_strtolower($kata, 'UTF-8');
-
-            if ($lower === 'tht') {
-                return 'THT';
-            }
-
-            if (in_array($lower, $kataSambung, true)) {
-                return $lower;
-            }
-
-            return mb_strtoupper(mb_substr($kata, 0, 1, 'UTF-8'), 'UTF-8')
-                . mb_strtolower(mb_substr($kata, 1, null, 'UTF-8'), 'UTF-8');
-        }, $val);
     }
 
     // =====================================================================
-    // QUERY SPARQL — tiap query ditulis utuh, tidak dibangun dari template
+    // QUERY SPARQL STATIS (masing-masing berdiri sendiri)
     // =====================================================================
 
-    // ============ DAFTAR (PAGINASI) ============
-
-    /**
-     * Halaman dokter. ID dokter dipaginasi di subquery, jadi dokter yang
-     * punya banyak spesialisasi / RS tidak membuat jumlah per halaman meleset.
-     */
-    private function sparqlDaftar(array $filter, int $limit, int $offset): string
+    private function queryIndexStatis(): string
     {
-        $f = $this->saringFilter($filter);
-
-        $skorPilih = $f['pakaiSkor'] ? '(MAX(?skor) AS ?skorMax)' : '';
-        $skorLuar  = $f['pakaiSkor'] ? '?skorMax' : '';
-        $urut      = $f['pakaiSkor'] ? 'ORDER BY DESC(?skorMax) ?nama ?id' : 'ORDER BY ?nama ?id';
-
-        return $this->sparqlPrefixes() . <<<SPARQL
-
-        SELECT DISTINCT ?id ?nama ?spesialisasi ?subspesialisasi ?jadwalText ?rsId ?rsNama ?kabKota {$skorLuar}
+        return $this->prefixes() . <<<SPARQL
+        SELECT DISTINCT ?id ?nama ?spesialisasi ?subspesialisasi ?jadwalText ?rsId ?rsNama ?kabKota ?hariList
         WHERE {
-            {
-                SELECT ?id ?nama {$skorPilih}
-                WHERE {
-                    ?id a rs:Dokter ;
-                        schema:name ?nama .
+            ?id a rs:Dokter ;
+                schema:name ?nama .
 
-                    FILTER(STR(?nama) != "" && STR(?nama) != "-")
-
-                    OPTIONAL {
-                        ?id rs:spesialisasi ?sp .
-                        OPTIONAL { ?sp rdfs:label ?lsp }
-                        BIND(COALESCE(?lsp, REPLACE(STR(?sp), "^.*/", "")) AS ?spesialisasi)
-                    }
-
-                    OPTIONAL {
-                        ?id rs:bekerjaDi ?rsId .
-                        OPTIONAL { ?rsId schema:name ?rsNama }
-                        OPTIONAL {
-                            ?rsId rs:kabKota ?kota .
-                            OPTIONAL { ?kota rdfs:label ?lk }
-                            BIND(COALESCE(?lk, REPLACE(STR(?kota), "^.*/", "")) AS ?kabKota)
-                        }
-                    }
-
-                    {$f['binds']}
-                    {$f['filters']}
-                }
-                GROUP BY ?id ?nama
-                {$urut}
-                LIMIT {$limit}
-                OFFSET {$offset}
-            }
+            FILTER(STR(?nama) != "" && STR(?nama) != "-")
 
             OPTIONAL {
                 ?id rs:spesialisasi ?sp .
@@ -305,52 +143,36 @@ class DokterSemantic
                     BIND(COALESCE(?lk, REPLACE(STR(?kota), "^.*/", "")) AS ?kabKota)
                 }
             }
+
+            OPTIONAL {
+                SELECT ?id (GROUP_CONCAT(DISTINCT ?hp; separator="|") AS ?hariList)
+                WHERE {
+                    ?id rs:memilikiJadwal ?j .
+                    ?j rs:hariPraktik ?hp .
+                }
+                GROUP BY ?id
+            }
         }
-        {$urut}
+        ORDER BY ?nama ?id
         SPARQL;
     }
 
-    private function sparqlHitung(array $filter): string
+    private function queryIndexHitungStatis(): string
     {
-        $f = $this->saringFilter($filter);
-
-        return $this->sparqlPrefixes() . <<<SPARQL
-
+        return $this->prefixes() . <<<SPARQL
         SELECT (COUNT(DISTINCT ?id) AS ?total)
         WHERE {
             ?id a rs:Dokter ;
                 schema:name ?nama .
 
             FILTER(STR(?nama) != "" && STR(?nama) != "-")
-
-            OPTIONAL {
-                ?id rs:spesialisasi ?sp .
-                OPTIONAL { ?sp rdfs:label ?lsp }
-                BIND(COALESCE(?lsp, REPLACE(STR(?sp), "^.*/", "")) AS ?spesialisasi)
-            }
-
-            OPTIONAL {
-                ?id rs:bekerjaDi ?rsId .
-                OPTIONAL { ?rsId schema:name ?rsNama }
-                OPTIONAL {
-                    ?rsId rs:kabKota ?kota .
-                    OPTIONAL { ?kota rdfs:label ?lk }
-                    BIND(COALESCE(?lk, REPLACE(STR(?kota), "^.*/", "")) AS ?kabKota)
-                }
-            }
-
-            {$f['binds']}
-            {$f['filters']}
         }
         SPARQL;
     }
 
-    // ============ DETAIL ============
-
-    private function sparqlDetail(string $iri): string
+    private function queryDetail(string $iri): string
     {
-        return $this->sparqlPrefixes() . <<<SPARQL
-
+        return $this->prefixes() . <<<SPARQL
         SELECT DISTINCT ?id ?nama ?spesialisasi ?subspesialisasi ?jadwalText
                         ?rsId ?rsNama ?kabKota ?alamat ?telepon ?sumberUrl ?isDummyData
         WHERE {
@@ -385,10 +207,9 @@ class DokterSemantic
         SPARQL;
     }
 
-    private function sparqlJadwal(string $iri): string
+    private function queryJadwal(string $iri): string
     {
-        return $this->sparqlPrefixes() . <<<SPARQL
-
+        return $this->prefixes() . <<<SPARQL
         SELECT DISTINCT ?hari ?jam
         WHERE {
             {$iri} rs:memilikiJadwal ?j .
@@ -398,12 +219,9 @@ class DokterSemantic
         SPARQL;
     }
 
-    // ============ PER RUMAH SAKIT ============
-
-    private function sparqlBerdasarkanRumahSakit(string $rsIri, int $limit): string
+    private function queryBerdasarkanRumahSakit(string $rsIri, int $limit): string
     {
-        return $this->sparqlPrefixes() . <<<SPARQL
-
+        return $this->prefixes() . <<<SPARQL
         SELECT DISTINCT ?id ?nama ?spesialisasi ?subspesialisasi ?jadwalText ?rsId ?rsNama ?kabKota
         WHERE {
             VALUES ?rsId { {$rsIri} }
@@ -434,37 +252,216 @@ class DokterSemantic
         SPARQL;
     }
 
-    // ============ OPSI DROPDOWN ============
-
-    private function sparqlOpsiFilter(): string
+    private function queryOpsiSpesialisasi(): string
     {
-        return $this->sparqlPrefixes() . <<<SPARQL
-
-        SELECT DISTINCT ?kunci ?nilai
+        return $this->prefixes() . <<<SPARQL
+        SELECT DISTINCT ?nilai
         WHERE {
-            {
-                ?d a rs:Dokter ;
-                   rs:spesialisasi ?sp .
-                OPTIONAL { ?sp rdfs:label ?lsp }
-                BIND(COALESCE(?lsp, REPLACE(STR(?sp), "^.*/", "")) AS ?nilai)
-                BIND("spesialisasi" AS ?kunci)
-            }
-            UNION
-            {
-                ?d a rs:Dokter ;
-                   rs:bekerjaDi ?rs .
-                ?rs rs:kabKota ?kota .
-                OPTIONAL { ?kota rdfs:label ?lk }
-                BIND(COALESCE(?lk, REPLACE(STR(?kota), "^.*/", "")) AS ?nilai)
-                BIND("lokasi" AS ?kunci)
-            }
+            ?d a rs:Dokter ;
+               rs:spesialisasi ?sp .
+            OPTIONAL { ?sp rdfs:label ?lsp }
+            BIND(COALESCE(?lsp, REPLACE(STR(?sp), "^.*/", "")) AS ?nilai)
+            FILTER(STRLEN(STR(?nilai)) > 0)
         }
+        ORDER BY ?nilai
         SPARQL;
     }
 
-    // ============ IRI ============
+    private function queryOpsiLokasi(): string
+    {
+        return $this->prefixes() . <<<SPARQL
+        SELECT DISTINCT ?nilai
+        WHERE {
+            ?d a rs:Dokter ;
+               rs:bekerjaDi ?rs .
+            ?rs rs:kabKota ?kota .
+            OPTIONAL { ?kota rdfs:label ?lk }
+            BIND(COALESCE(?lk, REPLACE(STR(?kota), "^.*/", "")) AS ?nilai)
+            FILTER(STRLEN(STR(?nilai)) > 0)
+        }
+        ORDER BY ?nilai
+        SPARQL;
+    }
 
-    /** Bentuk IRI data dokter / RS dari id. Null kalau id tidak valid. */
+    // =====================================================================
+    // FILTER & SKOR DI PHP
+    // =====================================================================
+
+    private function cocokFilter(array $dokter, array $filter): bool
+    {
+        if (!empty($filter['spesialisasi'])) {
+            $target = mb_strtolower($this->bersihkanLabel((string) $filter['spesialisasi']), 'UTF-8');
+            $nilai  = mb_strtolower((string) ($dokter['spesialisasi'] ?? ''), 'UTF-8');
+            if ($target !== '' && !str_contains($nilai, $target)) {
+                return false;
+            }
+        }
+
+        if (!empty($filter['lokasi'])) {
+            $target = mb_strtolower($this->rapikan((string) $filter['lokasi']), 'UTF-8');
+            $nilai  = mb_strtolower($this->rapikan((string) ($dokter['lokasi'] ?? '')), 'UTF-8');
+            if ($nilai !== $target) {
+                return false;
+            }
+        }
+
+        if (!empty($filter['hari'])) {
+            $target   = mb_strtolower($this->rapikan((string) $filter['hari']), 'UTF-8');
+            $daftar   = $dokter['_hari'] ?? [];
+            $cocok    = in_array($target, $daftar, true);
+            $teksJdwl = mb_strtolower((string) ($dokter['jadwalText'] ?? ''), 'UTF-8');
+
+            if (!$cocok && ($teksJdwl === '' || !str_contains($teksJdwl, $target))) {
+                return false;
+            }
+        }
+
+        if (!empty($filter['rs'])) {
+            $target = mb_strtolower($this->rapikan((string) $filter['rs']), 'UTF-8');
+            $nilai  = mb_strtolower($this->rapikan((string) ($dokter['rsNama'] ?? '')), 'UTF-8');
+            if (!str_contains($nilai, $target)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function hitungSkor(array $dokter, array $kataList): ?int
+    {
+        $nama   = mb_strtolower((string) ($dokter['nama'] ?? ''), 'UTF-8');
+        $sp     = mb_strtolower(trim(($dokter['spesialisasi'] ?? '') . ' ' . ($dokter['subspesialisasi'] ?? '')), 'UTF-8');
+        $tempat = mb_strtolower(trim(($dokter['rsNama'] ?? '') . ' ' . ($dokter['lokasi'] ?? '')), 'UTF-8');
+
+        $totalSkor = 0;
+
+        foreach ($kataList as $kata) {
+            $skorKata = 0;
+            if (str_contains($nama, $kata)) {
+                $skorKata += 3;
+            }
+            if (str_contains($sp, $kata)) {
+                $skorKata += 2;
+            }
+            if (str_contains($tempat, $kata)) {
+                $skorKata += 1;
+            }
+
+            if ($skorKata === 0) {
+                return null;
+            }
+
+            $totalSkor += $skorKata;
+        }
+
+        return $totalSkor;
+    }
+
+    // =====================================================================
+    // JADWAL, OPSI & PEMETAAN
+    // =====================================================================
+
+    private function ambilJadwal(string $iri): array
+    {
+        $urutanHari = [
+            'senin' => 1, 'selasa' => 2, 'rabu' => 3, 'kamis' => 4,
+            'jumat' => 5, 'sabtu' => 6, 'minggu' => 7,
+        ];
+
+        return collect($this->jalankan($this->queryJadwal($iri)))
+            ->map(fn (array $r) => [
+                'hari' => $r['hari']['value'] ?? '-',
+                'jam'  => $r['jam']['value'] ?? '-',
+            ])
+            ->sortBy(fn (array $item) => $urutanHari[mb_strtolower(trim($item['hari']), 'UTF-8')] ?? 99)
+            ->values()
+            ->all();
+    }
+
+    private function ambilOpsi(string $query, bool $bersihkanSpesialis): array
+    {
+        $unik = [];
+
+        foreach ($this->jalankan($query) as $row) {
+            $raw = $row['nilai']['value'] ?? null;
+            if ($raw === null) {
+                continue;
+            }
+
+            $bersih = $bersihkanSpesialis
+                ? $this->bersihkanLabel($raw)
+                : $this->rapikan($raw);
+
+            if ($bersih !== '') {
+                $unik[mb_strtolower($bersih, 'UTF-8')] ??= $bersih;
+            }
+        }
+
+        $daftar = array_values($unik);
+        natcasesort($daftar);
+
+        return array_values($daftar);
+    }
+
+    private function petakan(array $bindings): array
+    {
+        return collect($bindings)
+            ->map(function (array $row) {
+                $v     = fn (string $key) => $row[$key]['value'] ?? null;
+                $uri   = $v('id') ?? '';
+                $rsUri = $v('rsId') ?? '';
+                $sub   = $this->bersihkanLabel($v('subspesialisasi'));
+
+                $hariList = array_values(array_filter(array_map(
+                    fn (string $h) => mb_strtolower($this->rapikan($h), 'UTF-8'),
+                    explode('|', (string) $v('hariList'))
+                )));
+
+                return [
+                    'id'              => basename(parse_url($uri, PHP_URL_PATH) ?: $uri),
+                    'uri'             => $uri,
+                    'nama'            => $v('nama') ?? '',
+                    'spesialisasi'    => $this->formatSpesialisasi($v('spesialisasi')),
+                    'subspesialisasi' => $sub !== '' ? $sub : null,
+                    'jadwalText'      => $v('jadwalText'),
+                    'rsId'            => $rsUri ? basename(parse_url($rsUri, PHP_URL_PATH) ?: $rsUri) : null,
+                    'rsNama'          => $v('rsNama'),
+                    'lokasi'          => $v('kabKota'),
+                    'alamat'          => $v('alamat'),
+                    'telepon'         => $v('telepon'),
+                    'sumberUrl'       => $v('sumberUrl'),
+                    'isDummyData'     => in_array(strtolower((string) $v('isDummyData')), ['true', '1'], true),
+                    'skor'            => null,
+                    '_hari'           => $hariList,
+                ];
+            })
+            ->unique('id')
+            ->values()
+            ->all();
+    }
+
+    // =====================================================================
+    // EKSEKUSI & UTILITAS
+    // =====================================================================
+
+    private function jalankan(string $query): array
+    {
+        $endpoint = config('services.jena.sparql_endpoint');
+
+        $ambil = fn () => Http::timeout(15)
+            ->asForm()
+            ->accept('application/sparql-results+json')
+            ->post($endpoint, ['query' => $query])
+            ->throw()
+            ->json('results.bindings', []);
+
+        $menit = (int) config('services.jena.cache_menit', 10);
+
+        return $menit > 0
+            ? Cache::remember('sparql_dokter:' . md5($query), now()->addMinutes($menit), $ambil)
+            : $ambil();
+    }
+
     private function buatIri(string $id): ?string
     {
         if (!preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
@@ -479,101 +476,64 @@ class DokterSemantic
         return "<$ns/$id>";
     }
 
-    // ============ FILTER DINAMIS ============
-
-    /**
-     * Ubah input pencarian jadi potongan BIND + FILTER.
-     *
-     * @return array{binds: string, filters: string, pakaiSkor: bool}
-     */
-    private function saringFilter(array $filter): array
+    private function prefixes(): string
     {
-        $binds   = [];
-        $filters = [];
-        $skor    = [];
-
-        $q = trim((string) ($filter['q'] ?? ''));
-
-        if ($q !== '') {
-            $kataList = preg_split('/[\s,.\/]+/u', mb_strtolower($q), -1, PREG_SPLIT_NO_EMPTY);
-
-            foreach ($kataList as $i => $kata) {
-                $l = $this->lit($kata);
-
-                $binds[] = "BIND((
-                    IF(CONTAINS(LCASE(STR(?nama)), $l), 3, 0) +
-                    IF(CONTAINS(LCASE(COALESCE(STR(?spesialisasi), \"\")), $l), 2, 0) +
-                    IF(CONTAINS(LCASE(CONCAT(COALESCE(STR(?rsNama), \"\"), \" \", COALESCE(STR(?kabKota), \"\"))), $l), 1, 0)
-                ) AS ?s$i)";
-
-                $filters[] = "FILTER(?s$i > 0)";
-                $skor[]    = "?s$i";
-            }
-
-            if ($skor) {
-                $binds[] = 'BIND(' . implode(' + ', $skor) . ' AS ?skor)';
-            }
-        }
-
-        if (!empty($filter['spesialisasi'])) {
-            $val = $this->lit(mb_strtolower($this->rapikan($filter['spesialisasi'])));
-
-            // Samakan "spesialisasi-penyakit-dalam" dengan label dropdown "Penyakit Dalam".
-            $filters[] = 'FILTER(CONTAINS('
-                . 'LCASE(REPLACE(REPLACE(STR(?spesialisasi), "^spesialisasi-", "", "i"), "-", " ")), '
-                . $val . '))';
-        }
-
-        if (!empty($filter['lokasi'])) {
-            $val = $this->lit(mb_strtolower($this->rapikan($filter['lokasi'])));
-            $filters[] = 'FILTER(' . $this->norm('?kabKota') . ' = ' . $val . ')';
-        }
-
-        if (!empty($filter['hari'])) {
-            $val = $this->lit(mb_strtolower($this->rapikan($filter['hari'])));
-            $filters[] = 'FILTER(EXISTS {
-                ?id rs:memilikiJadwal ?j .
-                ?j rs:hariPraktik ?hp .
-                FILTER(' . $this->norm('?hp') . ' = ' . $val . ')
-            })';
-        }
-
-        if (!empty($filter['rs'])) {
-            $val = $this->lit(mb_strtolower($this->rapikan($filter['rs'])));
-            $filters[] = 'FILTER(CONTAINS(' . $this->norm('?rsNama') . ', ' . $val . '))';
-        }
-
-        return [
-            'binds'     => implode("\n", $binds),
-            'filters'   => implode("\n", $filters),
-            'pakaiSkor' => (bool) $skor,
-        ];
-    }
-
-    // ============ UTILITAS ============
-
-    private function sparqlPrefixes(): string
-    {
-        $ns = config('services.jena.ontology_ns', 'https://example.org/rs-sumut/ontology#');
+        $ns = config('services.jena.ontology_ns', 'https://XtraHealth.id/rs-sumut/ontology#');
 
         return "PREFIX rs: <$ns>\n"
              . "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n"
              . "PREFIX schema: <https://schema.org/>\n";
     }
 
-    private function norm(string $v): string
+    private function rapikan(string $t): string
     {
-        return "LCASE(REPLACE(STR($v), \"\\\\s+\", \" \"))";
+        return trim((string) preg_replace('/\s+/u', ' ', $t));
     }
 
-    private function lit(string $s): string
+    private function formatSpesialisasi(?string $raw): string
     {
-        return '"' . strtr($s, [
-            '\\' => '\\\\',
-            '"'  => '\\"',
-            "\n" => '\\n',
-            "\r" => '\\r',
-            "\t" => '\\t',
-        ]) . '"';
+        $bersih = $this->bersihkanLabel($raw);
+
+        return $bersih !== '' ? $bersih : 'Umum';
+    }
+
+    private function bersihkanLabel(?string $raw): string
+    {
+        $val = trim((string) $raw);
+        if ($val === '') {
+            return '';
+        }
+
+        if (str_contains($val, '#') || str_contains($val, '/')) {
+            $parts = preg_split('/[#\/]/', $val);
+            $val   = end($parts) ?: $val;
+        }
+
+        $val = preg_replace('/^spesialisasi-/i', '', $val);
+        $val = str_replace('-', ' ', $val);
+        $val = preg_replace('/^dokter\s+/i', '', $val);
+        $val = $this->rapikan($val);
+
+        if ($val === '') {
+            return '';
+        }
+
+        $kataSambung = ['dan', 'di', 'ke', 'dari', 'yang', 'atau'];
+
+        return preg_replace_callback('/\S+/u', function (array $m) use ($kataSambung): string {
+            $kata  = $m[0];
+            $lower = mb_strtolower($kata, 'UTF-8');
+
+            if ($lower === 'tht') {
+                return 'THT';
+            }
+
+            if (in_array($lower, $kataSambung, true)) {
+                return $lower;
+            }
+
+            return mb_strtoupper(mb_substr($kata, 0, 1, 'UTF-8'), 'UTF-8')
+                . mb_strtolower(mb_substr($kata, 1, null, 'UTF-8'), 'UTF-8');
+        }, $val);
     }
 }
