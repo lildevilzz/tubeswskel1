@@ -27,7 +27,6 @@ class RSSemantic
     ];
 
     public ?string $queryCari = null;
-    public ?string $queryHitung = null;
 
     // =====================================================================
     // API PUBLIK
@@ -57,7 +56,6 @@ class RSSemantic
         $kataRegex = implode(' ', $tokens);
 
         $this->queryCari = $this->queryPencarianStatis($kataRegex);
-        $this->queryHitung = $this->queryPencarianHitungStatis($kataRegex);
 
         $kandidat = $this->petakan($this->jalankan($this->queryCari));
         $hasil = array_values(array_filter($kandidat, fn (array $rs) =>
@@ -244,32 +242,6 @@ class RSSemantic
                 )
             }
             ORDER BY ?nama ?id';
-    }
-
-    private function queryPencarianHitungStatis(string $kataAwal): string
-    {
-        $aman = $this->lit($this->normTeks($kataAwal));
-
-        return $this->prefixes() . '
-            SELECT (COUNT(DISTINCT ?id) AS ?total)
-            WHERE {
-                ?id a rs:RumahSakit ;
-                    schema:name ?nama .
-
-                OPTIONAL { ?id schema:streetAddress ?alamat }
-                OPTIONAL {
-                    ?id rs:kabKota ?kota .
-                    OPTIONAL { ?kota rdfs:label ?lk }
-                    BIND(COALESCE(?lk, REPLACE(STR(?kota), "^.*/", "")) AS ?kabKota)
-                }
-
-                FILTER(
-                    ' . ($aman === '""' ? 'true' : '
-                    REGEX(LCASE(STR(?nama)), ' . $aman . ', "i") ||
-                    REGEX(LCASE(COALESCE(STR(?alamat), "")), ' . $aman . ', "i") ||
-                    REGEX(LCASE(COALESCE(STR(?kabKota), "")), ' . $aman . ', "i")') . '
-                )
-            }';
     }
 
     private function queryDetail(string $iri): string

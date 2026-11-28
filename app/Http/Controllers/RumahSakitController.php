@@ -236,7 +236,6 @@ class RumahSakitController extends Controller
          * Query disediakan untuk kebutuhan debug/demo.
          */
         $sparql = $semantic->queryCari;
-        $sparqlCount = $semantic->queryHitung;
 
         return view(
             'rumah-sakit.index',
@@ -246,8 +245,7 @@ class RumahSakitController extends Controller
                 'filter',
                 'opsi',
                 'adaFilter',
-                'sparql',
-                'sparqlCount'
+                'sparql'
             )
         );
     }
