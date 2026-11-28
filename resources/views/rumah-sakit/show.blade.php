@@ -116,7 +116,7 @@
         <a class="sc-tab" href="#sc-panel-bed">▤ Ketersediaan Tempat Tidur
             @if($bedRows->isNotEmpty())<span class="sc-count">{{ number_format($bedKosong,0,',','.') }} kosong</span>@endif
         </a>
-        <a class="sc-tab" href="#sc-panel-layanan-asuransi">✦ Layanan &amp; Asuransi</a>
+        <a class="sc-tab" href="#sc-panel-layanan-asuransi">✦ Dokter, Layanan &amp; Asuransi</a>
         <a class="sc-tab" href="#sc-panel-tentang">ⓘ Tentang Rumah Sakit</a>
     </nav>
 
@@ -195,30 +195,6 @@
             @endforeach
             </div>
 
-            <div class="sc-card" style="overflow-x:auto;margin-top:20px">
-                <table class="sc-table">
-                    <thead>
-                        <tr>
-                            <th>Jenis Kamar</th>
-                            <th>Total</th>
-                            <th>Terisi</th>
-                            <th>Kosong</th>
-                            <th>Update</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($bedRows as $item)
-                            <tr>
-                                <td>{{ $item['kategori'] ?? '-' }}</td>
-                                <td>{{ $item['total'] ?? '-' }}</td>
-                                <td>{{ $item['terisi'] ?? '-' }}</td>
-                                <td>{{ $item['kosong'] ?? '-' }}</td>
-                                <td>{{ $item['update'] ?? '-' }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
         @else
             <div class="sc-card sc-empty">Data ketersediaan tempat tidur belum tersedia untuk rumah sakit ini.</div>
         @endif
@@ -227,43 +203,75 @@
     <section class="sc-panel" id="sc-panel-layanan-asuransi">
         <div class="sc-section-head">
             <div>
-                <h2 class="sc-section-heading">Layanan &amp; Asuransi</h2>
-                <p class="sc-note">Informasi layanan medis dan mitra asuransi yang didukung oleh {{ $nama }}.</p>
+                <h2 class="sc-section-heading">Dokter, Layanan &amp; Asuransi</h2>
+                <p class="sc-note">Informasi Dokter, layanan medis dan mitra asuransi yang didukung oleh {{ $nama }}.</p>
             </div>
         </div>
 
         <div class="sc-extra-grid">
-            <div class="sc-card sc-extra-card">
+            {{-- Kolom Kiri: Daftar Dokter di atas, Asuransi Rekanan di bawah --}}
+            <div class="sc-extra-stack">
+                {{-- Card 1: Daftar Dokter --}}
+                <div class="sc-card sc-extra-card">
+                    <div class="sc-extra-head">
+                        <h3>Daftar Dokter</h3>
+                        <span class="sc-extra-badge">{{ count($dokterList ?? []) }} dokter</span>
+                    </div>
+
+                    @if(!empty($dokterList))
+                        <div class="sc-tag-list sc-tag-list--scroll">
+                            @foreach(collect($dokterList)->sortBy('nama') as $d)
+                                <a class="sc-tag-item sc-tag-item--link"
+                                href="{{ route('dokter.show', $d['id']) }}"
+                                title="{{ $d['spesialisasi'] ?? '' }}">
+                                    <span class="sc-tag-title">{{ $d['nama'] }}</span>
+                                    @if(!empty($d['spesialisasi']))
+                                        <small class="sc-tag-sub">{{ $d['spesialisasi'] }}</small>
+                                    @endif
+                                </a>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="sc-note">Data dokter belum tersedia untuk rumah sakit ini.</p>
+                    @endif
+                </div>
+
+                {{-- Card 2: Asuransi Rekanan --}}
+                <div class="sc-card sc-extra-card">
+                    <div class="sc-extra-head">
+                        <h3>Asuransi Rekanan</h3>
+                        <span class="sc-extra-badge">{{ $asuransiList->count() }} mitra</span>
+                    </div>
+
+                    @if($asuransiList->isNotEmpty())
+                        <div class="sc-tag-list">
+                            @foreach($asuransiList as $itemAsuransi)
+                                <span class="sc-tag-item {{ stripos($itemAsuransi, 'bpjs kesehatan') !== false ? 'sc-tag-item--accent' : '' }}">
+                                    {{ $itemAsuransi }}
+                                </span>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="sc-note">Informasi asuransi yang bekerja sama belum tersedia untuk rumah sakit ini.</p>
+                    @endif
+                </div>
+            </div>
+
+            {{-- Kolom Kanan: Layanan Tersedia --}}
+            <div class="sc-card sc-extra-card sc-extra-card--full">
                 <div class="sc-extra-head">
                     <h3>Layanan Tersedia</h3>
                     <span class="sc-extra-badge">{{ $layananList->count() }} layanan</span>
                 </div>
+
                 @if($layananList->isNotEmpty())
-                    <div class="sc-tag-list">
+                    <div class="sc-tag-list sc-tag-list--scroll-lg">
                         @foreach($layananList as $itemLayanan)
                             <span class="sc-tag-item">{{ $itemLayanan }}</span>
                         @endforeach
                     </div>
                 @else
                     <p class="sc-note">Informasi daftar layanan belum tersedia untuk rumah sakit ini.</p>
-                @endif
-            </div>
-
-            <div class="sc-card sc-extra-card">
-                <div class="sc-extra-head">
-                    <h3>Asuransi Rekanan</h3>
-                    <span class="sc-extra-badge">{{ $asuransiList->count() }} mitra</span>
-                </div>
-                @if($asuransiList->isNotEmpty())
-                    <div class="sc-tag-list">
-                        @foreach($asuransiList as $index => $itemAsuransi)
-                        <span class="sc-tag-item {{ stripos($itemAsuransi, 'bpjs kesehatan') !== false ? 'sc-tag-item--accent' : '' }}">
-                            {{ $itemAsuransi }}
-                        </span>
-                        @endforeach
-                    </div>
-                @else
-                    <p class="sc-note">Informasi asuransi yang bekerja sama belum tersedia untuk rumah sakit ini.</p>
                 @endif
             </div>
         </div>

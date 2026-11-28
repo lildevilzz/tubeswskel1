@@ -39,8 +39,8 @@
     .xh-navbar-area {
         position: relative;
         z-index: 50;
-        height: 64px;
-        padding: 7px 24px;
+        height: 70px;
+        padding: 12px 24px;
         background: #0c2039;
     }
 

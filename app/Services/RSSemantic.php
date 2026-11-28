@@ -11,23 +11,19 @@ use Illuminate\Support\Facades\Http;
  */
 class RSSemantic
 {
-    private const STOPWORD = ['rumah','sakit','rs','di','yang','dan','dengan','untuk','kota','kab','kabupaten','kec','kecamatan','cari'];
+    private const STOPWORD = ['rumah', 'sakit', 'rs', 'di', 'yang', 'dan', 'dengan', 'untuk', 'kota', 'kab', 'kabupaten', 'kec', 'kecamatan', 'cari'];
+
     private const PRA_FRASA = [
-        'bpjs ketenagakerjaan' => 'bpjsketenagakerjaan',
-        'bpjs tenaga kerja' => 'bpjsketenagakerjaan',
-        'bpjs tk' => 'bpjsketenagakerjaan',
-        'cuci darah' => 'hemodialisa',
-        'unit gawat darurat' => 'gawat darurat',
-        'rsud' => 'umum daerah',
-        'rsia' => 'ibu dan anak', 'rsib' => 'ibu anak', 'rsia &amp; anak' => 'ibu anak',
+        'bpjs ketenagakerjaan'=> 'bpjsketenagakerjaan', 'bpjs tenaga kerja'=>'bpjsketenagakerjaan',
+        'bpjs tk'=>'bpjsketenagakerjaan', 'cuci darah'=>'hemodialisa', 'unit gawat darurat'=>'gawat darurat',
+        'rsud'=>'umum daerah', 'rsia'=>'ibu dan anak', 'rsib'=>'ibu anak',
     ];
-    // Kunci 'bpjsketenagakerjan' (satu 'a') SENGAJA: normKeyword() memadatkan huruf berulang.
+
     private const SINONIM = [
-        'igd'=>['gawat darurat'], 'ugd'=>['gawat darurat'],
-        'kandungan'=>['obstetri','ginekologi'], 'bersalin'=>['obstetri','kia'],
-        'kanker'=>['onkologi','radioterapi'], 'tht'=>['telinga hidung tenggorok'],
-        'icu'=>['intensif'], 'psikiatri'=>['jiwa'], 'hemodialisa'=>['dialisis'],
-        'bpjsketenagakerjan'=>['bpjs ketenagakerjaan', 'ketenagakerjaan', 'tenaga kerja'],
+        'igd'=>['gawat darurat'], 'ugd'=>['gawat darurat'], 'emergensi'=>['gawat darurat'],
+        'kandungan'=>['obstetri', 'ginekologi'], 'bersalin'=>['obstetri', 'kia'], 'kanker'=>['onkologi', 'radioterapi'],
+        'tht'=>['telinga hidung tenggorok'], 'icu'=>['intensif'], 'psikiatri'=>['jiwa'], 'hemodialisa'=>['dialisis'],
+        'bpjsketenagakerjaan'=>['bpjs ketenagakerjaan', 'ketenagakerjaan', 'tenaga kerja'], 'mcu'=>['medical check up'],
     ];
 
     public ?string $queryCari = null;
@@ -49,49 +45,32 @@ class RSSemantic
     public function cariHalaman(array $filter = [], int $halaman = 1, int $perHalaman = 12): array
     {
         $perHalaman = max(1, $perHalaman);
+        $qRaw = trim((string) ($filter['q'] ?? ''));
+        $kelompokKata = $this->pecahKata($qRaw);
 
-        // Pisahkan kata kunci. Kata "bpjs" dijadikan filter BPJS.
-        $kata = [];
-        $q = trim((string) ($filter['q'] ?? ''));
-        if ($q !== '') {
-            foreach ($this->parseQuery($q) as $varian) {
-                if (($varian[0] ?? '') === 'bpjs') {
-                    $filter['bpjs'] = true;
-                    continue;
-                }
-                $kata[] = $varian;
-            }
+        if (isset($kelompokKata['bpjs'])) {
+            $filter['bpjs'] = true;
+            unset($kelompokKata['bpjs']);
         }
-        $pakaiKataKunci = !empty($kata);
 
-        $this->queryCari = $this->queryIndexStatis();
-        $this->queryHitung = $this->queryIndexHitungStatis();
+        $tokens = array_keys($kelompokKata);
+        $kataRegex = implode(' ', $tokens);
+
+        $this->queryCari = $this->queryPencarianStatis($kataRegex);
+        $this->queryHitung = $this->queryPencarianHitungStatis($kataRegex);
 
         $kandidat = $this->petakan($this->jalankan($this->queryCari));
+        $hasil = array_values(array_filter($kandidat, fn (array $rs) =>
+            $this->cocokFilter($rs, $filter) && (empty($kelompokKata) || $this->cocokKata($rs, $kelompokKata))
+        ));
 
-        $hasil = array_values(array_filter($kandidat, function (array $rs) use ($filter, $kata, $pakaiKataKunci) {
-            if (!$this->cocokFilter($rs, $filter)) {
-                return false;
-            }
-            if ($pakaiKataKunci && !$this->cocokKataKunci($rs, $kata)) {
-                return false;
-            }
-            return true;
-        }));
-
-        // Fallback typo pada NAMA RS, hanya jika kata kunci tidak menemukan hasil.
-        if (empty($hasil) && $pakaiKataKunci) {
-            $fuzzy = $this->cariFuzzy($kata, $filter, $halaman, $perHalaman);
-            if ($fuzzy !== null) {
-                return $fuzzy;
-            }
+        // Fallback typo ringan (misal "mettamedika", "metta)medika", "mett", "mettaa medikaa")
+        if (empty($hasil) && !empty($tokens)) {
+            $semua = $this->petakan($this->jalankan($this->queryIndexStatis()));
+            $hasil = $this->cariTypoRingan($semua, $filter, $tokens);
         }
 
-        $total = count($hasil);
-        $terakhir = max(1, (int) ceil($total / $perHalaman));
-        $halaman = min(max(1, $halaman), $terakhir);
         $dekat = $this->koordinatDekat($filter);
-
         if ($dekat && $hasil) {
             foreach ($hasil as &$rs) {
                 $rs['jarak_km'] = $this->jarakKm($dekat[0], $dekat[1], $rs['lat'], $rs['lon']);
@@ -99,9 +78,10 @@ class RSSemantic
             unset($rs);
         }
 
-        if ($pakaiKataKunci && $hasil) {
+        if (!empty($tokens) && $hasil) {
+            $fraseNorm = $this->normTeks($qRaw);
             foreach ($hasil as &$rs) {
-                $rs['_relevansi'] = $this->skorRelevansiNama($kata, (string) ($rs['nama'] ?? ''));
+                $rs['_skor'] = $this->hitungSkor($rs, $tokens, $fraseNorm);
             }
             unset($rs);
 
@@ -110,23 +90,25 @@ class RSSemantic
                     $cmpJarak = ($a['jarak_km'] ?? INF) <=> ($b['jarak_km'] ?? INF);
                     if ($cmpJarak !== 0) return $cmpJarak;
                 }
-                return ($b['_relevansi'] ?? 0) <=> ($a['_relevansi'] ?? 0)
+                return ($b['_skor'] ?? 0) <=> ($a['_skor'] ?? 0)
                     ?: strcmp((string) ($a['nama'] ?? ''), (string) ($b['nama'] ?? ''));
             });
-
-            foreach ($hasil as &$rs) {
-                unset($rs['_relevansi']);
-            }
-            unset($rs);
         } elseif ($dekat && $hasil) {
             usort($hasil, fn ($a, $b) => ($a['jarak_km'] ?? INF) <=> ($b['jarak_km'] ?? INF)
                 ?: strcmp((string) ($a['nama'] ?? ''), (string) ($b['nama'] ?? '')));
         }
 
-        $data = array_slice($hasil, ($halaman - 1) * $perHalaman, $perHalaman);
+        $total = count($hasil);
+        $terakhir = max(1, (int) ceil($total / $perHalaman));
+        $halaman = min(max(1, $halaman), $terakhir);
 
-        return ['data' => $data, 'total' => $total, 'halaman' => $halaman,
-                'perHalaman' => $perHalaman, 'halamanTerakhir' => $terakhir];
+        return [
+            'data'            => array_slice($hasil, ($halaman - 1) * $perHalaman, $perHalaman),
+            'total'           => $total,
+            'halaman'         => $halaman,
+            'perHalaman'      => $perHalaman,
+            'halamanTerakhir' => $terakhir,
+        ];
     }
 
     public function temukan(string $id): ?array
@@ -149,82 +131,28 @@ class RSSemantic
     public function opsiFilter(): array
     {
         return [
-            'lokasi'      => $this->opsiLokasi(),
-            'jenis'       => $this->opsiJenis(),
-            'tipe'        => [],
-            'kepemilikan' => [],
-            'layanan'     => $this->ambilOpsi($this->queryOpsiLayanan()),
-            'asuransi'    => $this->ambilOpsi($this->queryOpsiAsuransi()),
-        ];
-    }
-
-    /** Koordinat pengguna [lat, lon] jika valid, selain itu null. */
-    private function koordinatDekat(array $filter): ?array
-    {
-        $d = $filter['dekat'] ?? null;
-        if (is_array($d) && count($d) === 2 && is_numeric($d[0]) && is_numeric($d[1])
-            && abs((float) $d[0]) <= 90 && abs((float) $d[1]) <= 180) {
-            return [(float) $d[0], (float) $d[1]];
-        }
-        return null;
-    }
-
-    /** Fuzzy untuk typo pada NAMA RS. */
-    private function cariFuzzy(array $kata, array $filter, int $halaman, int $perHalaman): ?array
-    {
-        $tokens = array_values(array_filter(array_map(fn (array $v) => $v[0] ?? '', $kata),
-            fn (string $t) => $t !== ''));
-        if (!$tokens) return null;
-
-        $this->queryCari = $this->queryIndexStatis();
-        $semua = $this->petakan($this->jalankan($this->queryCari));
-        $cocok = [];
-        foreach ($semua as $rs) {
-            if (!$this->cocokFilter($rs, $filter)) continue;
-            $skor = $this->skorFuzzyNama($tokens, (string) ($rs['nama'] ?? ''));
-            if ($skor !== null) {
-                $rs['skor'] = $skor;
-                $cocok[] = $rs;
-            }
-        }
-        if (!$cocok) return null;
-
-        $dekat = $this->koordinatDekat($filter);
-        if ($dekat) {
-            foreach ($cocok as &$rs) {
-                $rs['jarak_km'] = $this->jarakKm($dekat[0], $dekat[1], $rs['lat'], $rs['lon']);
-            }
-            unset($rs);
-            usort($cocok, fn ($a, $b) => ($a['jarak_km'] ?? INF) <=> ($b['jarak_km'] ?? INF)
-                ?: ($b['skor'] <=> $a['skor']) ?: strcmp((string) $a['nama'], (string) $b['nama']));
-        } else {
-            usort($cocok, fn ($a, $b) => ($b['skor'] <=> $a['skor']) ?: strcmp((string) $a['nama'], (string) $b['nama']));
-        }
-
-        $total = count($cocok);
-        $terakhir = max(1, (int) ceil($total / $perHalaman));
-        $halaman = min(max(1, $halaman), $terakhir);
-        $this->queryHitung = $this->queryIndexHitungStatis();
-        return [
-            'data' => array_slice($cocok, ($halaman - 1) * $perHalaman, $perHalaman),
-            'total' => $total, 'halaman' => $halaman,
-            'perHalaman' => $perHalaman, 'halamanTerakhir' => $terakhir,
+            'lokasi'   => $this->opsiLokasi(),
+            'jenis'    => $this->opsiJenis(),
+            'layanan'  => $this->ambilOpsi($this->queryOpsiLayanan()),
+            'asuransi' => $this->ambilOpsi($this->queryOpsiAsuransi()),
         ];
     }
 
     // =====================================================================
-    // QUERY STATIS INDEX & PENCARIAN (dengan koordinat untuk hitung jarak)
+    // QUERY SPARQL PER FITUR
     // =====================================================================
 
     private function queryIndexStatis(): string
     {
         return $this->prefixes() . '
-            SELECT DISTINCT ?id ?nama ?alamat ?kabKota ?jenisRS ?menerimaBPJS ?lat ?long ?layanan ?asuransi
+            SELECT DISTINCT ?id ?nama ?alamat ?kecamatan ?kelurahan ?kabKota ?jenisRS ?menerimaBPJS ?lat ?long ?layanan ?asuransi
             WHERE {
                 ?id a rs:RumahSakit ;
                     schema:name ?nama .
 
                 OPTIONAL { ?id schema:streetAddress ?alamat }
+                OPTIONAL { ?id rs:kecamatan ?kecamatan }
+                OPTIONAL { ?id rs:kelurahan ?kelurahan }
                 OPTIONAL { ?id rs:menerimaBPJS ?menerimaBPJS }
                 OPTIONAL { ?id geo:lat ?lat }
                 OPTIONAL { ?id geo:long ?long }
@@ -260,19 +188,9 @@ class RSSemantic
             ORDER BY ?nama ?id';
     }
 
-    private function queryIndexHitungStatis(): string
-    {
-        return $this->prefixes() . '
-            SELECT (COUNT(DISTINCT ?id) AS ?total)
-            WHERE {
-                ?id a rs:RumahSakit ;
-                    schema:name ?nama .
-            }';
-    }
-
     private function queryPencarianStatis(string $kataAwal): string
     {
-        $aman = $this->lit($this->normKeyword($kataAwal));
+        $aman = $this->lit($this->normTeks($kataAwal));
 
         return $this->prefixes() . '
             SELECT DISTINCT ?id ?nama ?alamat ?kecamatan ?kelurahan ?kabKota ?jenisRS ?menerimaBPJS ?lat ?long ?layanan ?asuransi
@@ -330,7 +248,7 @@ class RSSemantic
 
     private function queryPencarianHitungStatis(string $kataAwal): string
     {
-        $aman = $this->lit($this->normKeyword($kataAwal));
+        $aman = $this->lit($this->normTeks($kataAwal));
 
         return $this->prefixes() . '
             SELECT (COUNT(DISTINCT ?id) AS ?total)
@@ -354,15 +272,11 @@ class RSSemantic
             }';
     }
 
-    // =====================================================================
-    // QUERY 3 — SHOW (detail satu RS)
-    // =====================================================================
-
     private function queryDetail(string $iri): string
     {
         return $this->prefixes() . '
             SELECT DISTINCT ?id ?nama ?alamat ?telepon ?email ?website ?kecamatan ?kelurahan
-                            ?kabKota ?kepemilikan ?jenisRS ?tipeRS ?mapsUrl
+                            ?kabKota ?kepemilikan ?jenisRS ?tipeRS
                             ?lat ?long ?menerimaBPJS ?kodeSarana ?layanan ?asuransi
             WHERE {
                 VALUES ?id { ' . $iri . ' }
@@ -374,7 +288,6 @@ class RSSemantic
                 OPTIONAL { ?id schema:email ?email }
                 OPTIONAL { ?id rs:website ?website }
                 OPTIONAL { ?id rs:kodeSarana ?kodeSarana }
-                OPTIONAL { ?id rs:mapsUrl ?mapsUrl }
                 OPTIONAL { ?id rs:kecamatan ?kecamatan }
                 OPTIONAL { ?id rs:kelurahan ?kelurahan }
                 OPTIONAL { ?id rs:menerimaBPJS ?menerimaBPJS }
@@ -415,28 +328,19 @@ class RSSemantic
             }';
     }
 
-    // =====================================================================
-    // QUERY 4 — PETA (mengikuti kode referensi)
-    // =====================================================================
-
     private function queryPeta(): string
     {
         return $this->prefixes() . '
-            SELECT DISTINCT ?id ?nama ?alamat ?lat ?long ?mapsUrl
+            SELECT DISTINCT ?id ?nama ?alamat ?lat ?long
             WHERE {
                 ?id a rs:RumahSakit ;
                     schema:name ?nama ;
                     geo:lat ?lat ;
                     geo:long ?long .
                 OPTIONAL { ?id schema:streetAddress ?alamat }
-                OPTIONAL { ?id rs:mapsUrl ?mapsUrl }
             }
             ORDER BY ?nama';
     }
-
-    // =====================================================================
-    // QUERY 5 — DROPDOWN (masing-masing query sendiri)
-    // =====================================================================
 
     private function queryOpsiLokasi(): string
     {
@@ -499,208 +403,159 @@ class RSSemantic
     }
 
     // =====================================================================
-    // FILTER & PENCOCOKAN DI PHP
+    // FILTER, SINONIM, SKOR & TYPO RINGAN
     // =====================================================================
 
     private function cocokFilter(array $rs, array $filter): bool
     {
-        if (!empty($filter['lokasi'])) {
-            $targetLokasi = mb_strtolower($this->rapikan((string) $filter['lokasi']));
-            $rsLokasi = mb_strtolower($this->rapikan((string) ($rs['lokasi'] ?? '')));
-            if ($rsLokasi !== $targetLokasi) return false;
+        if (!empty($filter['lokasi']) && mb_strtolower($this->rapikan((string) ($rs['lokasi'] ?? ''))) !== mb_strtolower($this->rapikan((string) $filter['lokasi']))) {
+            return false;
         }
-
-        if (!empty($filter['jenis'])) {
-            $targetJenis = mb_strtolower($this->rapikan((string) $filter['jenis']));
-            $rsJenis = mb_strtolower($this->rapikan((string) ($rs['jenisRS'] ?? '')));
-            if ($rsJenis !== $targetJenis) return false;
+        if (!empty($filter['jenis']) && mb_strtolower($this->rapikan((string) ($rs['jenisRS'] ?? ''))) !== mb_strtolower($this->rapikan((string) $filter['jenis']))) {
+            return false;
         }
-
         if (!empty($filter['bpjs'])) {
-            $adaBpjsAsuransi = false;
-            foreach (($rs['asuransi'] ?? []) as $item) {
-                if (str_contains(mb_strtolower((string) $item), 'bpjs kesehatan')) {
-                    $adaBpjsAsuransi = true;
-                    break;
+            $adaBpjs = ($rs['menerimaBPJS'] ?? false) === true;
+            if (!$adaBpjs) {
+                foreach ((array) ($rs['asuransi'] ?? []) as $item) {
+                    if (str_contains(mb_strtolower((string) $item), 'bpjs kesehatan')) { $adaBpjs = true; break; }
                 }
             }
-            if (($rs['menerimaBPJS'] ?? false) !== true && !$adaBpjsAsuransi) {
-                return false;
-            }
+            if (!$adaBpjs) return false;
         }
-
         if (!empty($filter['layanan'])) {
-            $cariLayanan = mb_strtolower($this->rapikan((string) $filter['layanan']));
+            $cari = mb_strtolower($this->rapikan((string) $filter['layanan']));
             $ada = false;
-            foreach (($rs['layanan'] ?? []) as $item) {
-                if (str_contains(mb_strtolower((string) $item), $cariLayanan)) {
-                    $ada = true;
-                    break;
-                }
+            foreach ((array) ($rs['layanan'] ?? []) as $item) {
+                if (str_contains(mb_strtolower((string) $item), $cari)) { $ada = true; break; }
             }
             if (!$ada) return false;
         }
-
         if (!empty($filter['asuransi'])) {
-            $cariAsuransi = mb_strtolower($this->rapikan((string) $filter['asuransi']));
+            $cari = mb_strtolower($this->rapikan((string) $filter['asuransi']));
             $ada = false;
-            foreach (($rs['asuransi'] ?? []) as $item) {
-                if (str_contains(mb_strtolower((string) $item), $cariAsuransi)) {
-                    $ada = true;
-                    break;
-                }
+            foreach ((array) ($rs['asuransi'] ?? []) as $item) {
+                if (str_contains(mb_strtolower((string) $item), $cari)) { $ada = true; break; }
             }
             if (!$ada) return false;
         }
-
         return true;
     }
 
-    private function cocokKataKunci(array $rs, array $kata): bool
+    private function cocokKata(array $rs, array $kelompokKata): bool
     {
-        $teksGabungan = implode(' ', [
+        $teks = $this->normTeks(implode(' ', [
             (string) ($rs['nama'] ?? ''),
             (string) ($rs['alamat'] ?? ''),
             (string) ($rs['lokasi'] ?? ''),
-            (string) ($rs['kecamatan'] ?? ''),
-            (string) ($rs['kelurahan'] ?? ''),
             (string) ($rs['jenisRS'] ?? ''),
-            (string) ($rs['tipeRS'] ?? ''),
-            (string) ($rs['kepemilikan'] ?? ''),
             implode(' ', (array) ($rs['layanan'] ?? [])),
             implode(' ', (array) ($rs['asuransi'] ?? [])),
-        ]);
+        ]));
+        $tanpaSpasi = str_replace(' ', '', $teks);
 
-        $norm = $this->normKeyword($teksGabungan);
-        $kompak = str_replace(' ', '', $norm);
+        $gabungUtama = implode('', array_keys($kelompokKata));
+        if ($gabungUtama !== '' && str_contains($tanpaSpasi, $gabungUtama)) {
+            return true;
+        }
 
-        foreach ($kata as $varian) {
+        foreach ($kelompokKata as $varian) {
             $cocokVarian = false;
             foreach ($varian as $v) {
-                $vNorm = $this->normKeyword((string) $v);
-                if ($vNorm === '') continue;
-                $vKompak = str_replace(' ', '', $vNorm);
-                if (str_contains($norm, $vNorm) || str_contains($kompak, $vKompak)) {
+                $vKompak = str_replace(' ', '', $v);
+                if ($v !== '' && (str_contains($teks, $v) || ($vKompak !== '' && str_contains($tanpaSpasi, $vKompak)))) {
                     $cocokVarian = true;
                     break;
                 }
             }
             if (!$cocokVarian) return false;
         }
-
         return true;
     }
 
-    // =====================================================================
-    // FUZZY NAMA (PHP, bukan SPARQL)
-    // =====================================================================
-
-    private function skorFuzzyNama(array $tokens, string $nama): ?float
+    private function cariTypoRingan(array $kandidat, array $filter, array $tokens): array
     {
-        $namaNorm = $this->normKeyword($nama);
-        $kataNama = array_values(array_filter(explode(' ', $namaNorm),
-            fn (string $t) => $t !== '' && !in_array($t, self::STOPWORD, true)));
-        if (!$kataNama) return null;
+        $cocok = [];
+        $gabungTokens = implode('', $tokens);
 
-        $totalSkor = 0.0;
-        foreach ($tokens as $token) {
-            $terbaik = 0.0;
-            foreach ($kataNama as $target) {
-                if ($token === $target) { $terbaik = 1.0; break; }
-                $panjang = max(strlen($token), strlen($target));
-                if ($panjang < 3 || abs(strlen($token) - strlen($target)) > 3) continue;
+        foreach ($kandidat as $rs) {
+            if (!$this->cocokFilter($rs, $filter)) continue;
+            $kataNama = array_values(array_filter(explode(' ', $this->normTeks((string) ($rs['nama'] ?? '')))));
+            $namaGabung = implode('', $kataNama);
 
-                if (strlen($token) >= 4 && str_contains($target, $token)) {
-                    $terbaik = max($terbaik, 0.96);
-                    continue;
-                }
+            $adaCocok = false;
 
-                $jarak = min(
-                    $this->jarakDamerau($token, $target),
-                    $this->jarakDamerau($this->normFonetik($token), $this->normFonetik($target))
-                );
-                $editScore = 1 - $jarak / $panjang;
-                $jaro = max(
-                    $this->jaroWinkler($token, $target),
-                    $this->jaroWinkler($this->normFonetik($token), $this->normFonetik($target))
-                );
+            if (strlen($gabungTokens) >= 4 && $namaGabung !== '' &&
+                (str_contains($namaGabung, $gabungTokens) || levenshtein($gabungTokens, $namaGabung) <= 3)) {
+                $adaCocok = true;
+            }
 
-                $batasEdit = $panjang <= 4 ? 1 : ($panjang <= 6 ? 2 : ($panjang <= 10 ? 3 : 4));
-                $lolosEdit = $jarak <= $batasEdit && $editScore >= ($panjang <= 4 ? 0.75 : 0.58);
-                $lolosJaro = $panjang >= 6 && $jaro >= 0.82;
-                if ($lolosEdit || $lolosJaro) {
-                    $terbaik = max($terbaik, $editScore, $jaro);
+            if (!$adaCocok) {
+                foreach ($tokens as $tok) {
+                    if (strlen($tok) < 3) continue;
+                    foreach ($kataNama as $bagian) {
+                        if (str_contains($bagian, $tok) || levenshtein($tok, $bagian) <= 2) {
+                            $adaCocok = true;
+                            break 2;
+                        }
+                    }
                 }
             }
-            if ($terbaik <= 0) return null;
-            $totalSkor += $terbaik;
-        }
-        return round($totalSkor / count($tokens), 4);
-    }
 
-    private function jaroWinkler(string $a, string $b): float
-    {
-        if ($a === $b) return 1.0;
-        $n = strlen($a); $m = strlen($b);
-        if ($n === 0 || $m === 0) return 0.0;
-        $rentang = max(0, intdiv(max($n, $m), 2) - 1);
-        $matchA = array_fill(0, $n, false);
-        $matchB = array_fill(0, $m, false);
-        $matches = 0;
-        for ($i = 0; $i < $n; $i++) {
-            for ($j = max(0, $i - $rentang); $j < min($m, $i + $rentang + 1); $j++) {
-                if (!$matchB[$j] && $a[$i] === $b[$j]) {
-                    $matchA[$i] = true;
-                    $matchB[$j] = true;
-                    $matches++;
-                    break;
-                }
+            if ($adaCocok) {
+                $rs['skor'] = 1;
+                $cocok[] = $rs;
             }
         }
-        if ($matches === 0) return 0.0;
-        $transpositions = 0;
-        $j = 0;
-        for ($i = 0; $i < $n; $i++) {
-            if (!$matchA[$i]) continue;
-            while (!$matchB[$j]) $j++;
-            if ($a[$i] !== $b[$j]) $transpositions++;
-            $j++;
+        return $cocok;
+    }
+
+    private function hitungSkor(array $rs, array $tokens, string $fraseNorm): int
+    {
+        $nama = $this->normTeks((string) ($rs['nama'] ?? ''));
+        $namaGabung = str_replace(' ', '', $nama);
+        $fraseGabung = str_replace(' ', '', $fraseNorm);
+
+        if ($fraseGabung !== '' && str_contains($namaGabung, $fraseGabung)) {
+            return 100;
         }
-        $jaro = ($matches / $n + $matches / $m +
-            ($matches - $transpositions / 2) / $matches) / 3;
-        $prefix = 0;
-        while ($prefix < min(4, $n, $m) && $a[$prefix] === $b[$prefix]) $prefix++;
-        return $jaro >= 0.7 ? $jaro + $prefix * 0.1 * (1 - $jaro) : $jaro;
-    }
 
-    private function normFonetik(string $kata): string
-    {
-        return (string) preg_replace('/^c(?=[aou])/', 'k', $kata);
-    }
-
-    private function jarakDamerau(string $a, string $b): int
-    {
-        $n = strlen($a);
-        $m = strlen($b);
-        $d = [];
-        for ($i = 0; $i <= $n; $i++) $d[$i] = [$i];
-        for ($j = 0; $j <= $m; $j++) $d[0][$j] = $j;
-
-        for ($i = 1; $i <= $n; $i++) {
-            for ($j = 1; $j <= $m; $j++) {
-                $biaya = $a[$i - 1] === $b[$j - 1] ? 0 : 1;
-                $d[$i][$j] = min(
-                    $d[$i - 1][$j] + 1,
-                    $d[$i][$j - 1] + 1,
-                    $d[$i - 1][$j - 1] + $biaya
-                );
-                if ($i > 1 && $j > 1 && $a[$i - 1] === $b[$j - 2]
-                    && $a[$i - 2] === $b[$j - 1]) {
-                    $d[$i][$j] = min($d[$i][$j], $d[$i - 2][$j - 2] + 1);
-                }
+        $cocok = 0;
+        foreach ($tokens as $tok) {
+            if (str_contains($nama, $tok) || str_contains($namaGabung, $tok)) {
+                $cocok++;
             }
         }
-        return $d[$n][$m];
+        return $cocok === count($tokens) ? 60 : ($cocok * 20);
+    }
+
+    private function normTeks(string $teks): string
+    {
+        $teks = mb_strtolower($teks);
+        $teks = (string) preg_replace('/[^a-z0-9\s]/', ' ', $teks);
+        $teks = (string) preg_replace('/\s+/', ' ', trim($teks));
+        return (string) preg_replace('/([a-z])\1+/', '$1', $teks);
+    }
+
+    private function pecahKata(string $q): array
+    {
+        $q = mb_strtolower($q);
+        foreach (self::PRA_FRASA as $dari => $ke) {
+            $q = str_replace($dari, $ke, $q);
+        }
+
+        $norm = $this->normTeks($q);
+        if ($norm === '') return [];
+
+        $stop = array_map(fn ($s) => $this->normTeks($s), self::STOPWORD);
+        $kata = array_values(array_filter(explode(' ', $norm), fn ($k) => $k !== '' && !in_array($k, $stop, true)));
+
+        $hasil = [];
+        foreach ($kata as $k) {
+            $varian = array_merge([$k], self::SINONIM[$k] ?? []);
+            $hasil[$k] = array_values(array_unique(array_filter(array_map(fn ($v) => $this->normTeks($v), $varian))));
+        }
+        return $hasil;
     }
 
     // =====================================================================
@@ -714,36 +569,24 @@ class RSSemantic
             . "PREFIX schema: <https://schema.org/>\nPREFIX geo: <http://www.w3.org/2003/01/geo/wgs84_pos#>\n";
     }
 
-    private function normKeyword(string $t): string
-    {
-        $t = mb_strtolower($t);
-        $t = (string) preg_replace('/[^a-z0-9\s]/', ' ', $t);
-        $t = (string) preg_replace('/\s+/', ' ', trim($t));
-        $t = (string) preg_replace('/\b(jl|jln)\b/', 'jalan', $t);
-        return (string) preg_replace('/([a-z])\1+/', '$1', $t);
-    }
-
-    private function parseQuery(string $q): array
-    {
-        $q = mb_strtolower($q);
-        foreach (self::PRA_FRASA as $dari=>$ke) $q = str_replace($dari, $ke, $q);
-        $q = $this->normKeyword($q);
-        $stop = array_map(fn ($s) => $this->normKeyword($s), self::STOPWORD);
-        $kata = array_diff(preg_split('/\s+/', $q, -1, PREG_SPLIT_NO_EMPTY) ?: [], $stop);
-        return array_map(function ($k) {
-            $varian = array_merge([$k], self::SINONIM[$k] ?? []);
-            return array_values(array_unique(array_map(fn ($v) => $this->normKeyword($v), $varian)));
-        }, array_values($kata));
-    }
-
     private function lit(string $s): string
     {
-        return '"' . strtr($s, ['\\'=>'\\\\', '"'=>'\\"', "\n"=>'\\n', "\r"=>'\\r', "\t"=>'\\t']) . '"';
+        return '"' . strtr($s, ['\\' => '\\\\', '"' => '\\"', "\n" => '\\n', "\r" => '\\r', "\t" => '\\t']) . '"';
     }
 
     private function rapikan(string $t): string
     {
         return trim((string) preg_replace('/\s+/u', ' ', $t));
+    }
+
+    private function koordinatDekat(array $filter): ?array
+    {
+        $d = $filter['dekat'] ?? null;
+        if (is_array($d) && count($d) === 2 && is_numeric($d[0]) && is_numeric($d[1])
+            && abs((float) $d[0]) <= 90 && abs((float) $d[1]) <= 180) {
+            return [(float) $d[0], (float) $d[1]];
+        }
+        return null;
     }
 
     private function jarakKm(float $aLat, float $aLon, ?float $bLat, ?float $bLon): ?float
@@ -761,8 +604,8 @@ class RSSemantic
     {
         $endpoint = config('services.jena.sparql_endpoint');
         $ambil = fn () => Http::timeout(15)->asForm()->accept('application/sparql-results+json')
-            ->post($endpoint, ['query'=>$query])->throw()->json('results.bindings', []);
-        $menit = (int) config('services.jena.cache_menit', 10);
+            ->post($endpoint, ['query' => $query])->throw()->json('results.bindings', []);
+        $menit = (int) config('services.jena.cache_menit', 30);
         return $menit > 0 ? Cache::remember('sparql:' . md5($query), now()->addMinutes($menit), $ambil) : $ambil();
     }
 
@@ -776,51 +619,29 @@ class RSSemantic
             $bpjs = $v('menerimaBPJS');
             $uri = $v('id') ?? '';
             return [
-                'id'=>basename(parse_url($uri, PHP_URL_PATH) ?: $uri), 'uri'=>$uri,
-                'kodeSarana'=>$v('kodeSarana'), 'nama'=>$v('nama') ?? '', 'alamat'=>$v('alamat'),
-                'telepon'=>$v('telepon'), 'email'=>$v('email'), 'website'=>$v('website'),
-                'lokasi'=>$v('kabKota'), 'kecamatan'=>$v('kecamatan'), 'kelurahan'=>$v('kelurahan'),
-                'kepemilikan'=>$v('kepemilikan'), 'jenisRS'=>$v('jenisRS'), 'tipeRS'=>$v('tipeRS'),
-                'mapsUrl'=>$v('mapsUrl'),
-                'lat'=>$v('lat') !== null ? (float) $v('lat') : null,
-                'lon'=>$v('long') !== null ? (float) $v('long') : null,
-                'skor'=>null,
-                'menerimaBPJS'=>$bpjs === null ? null : in_array(strtolower($bpjs), ['true','1','ya','yes'], true),
-                'layanan'=>$list('layanan'), 'asuransi'=>$list('asuransi'),
-                'foto'=>null, 'deskripsi'=>null,
+                'id'           => basename(parse_url($uri, PHP_URL_PATH) ?: $uri),
+                'uri'          => $uri,
+                'kodeSarana'   => $v('kodeSarana'),
+                'nama'         => $v('nama') ?? '',
+                'alamat'       => $v('alamat'),
+                'telepon'      => $v('telepon'),
+                'email'        => $v('email'),
+                'website'      => $v('website'),
+                'lokasi'       => $v('kabKota'),
+                'kecamatan'    => $v('kecamatan'),
+                'kelurahan'    => $v('kelurahan'),
+                'kepemilikan'  => $v('kepemilikan'),
+                'jenisRS'      => $v('jenisRS'),
+                'tipeRS'       => $v('tipeRS'),
+                'lat'          => $v('lat') !== null ? (float) $v('lat') : null,
+                'lon'          => $v('long') !== null ? (float) $v('long') : null,
+                'skor'         => null,
+                'menerimaBPJS' => $bpjs === null ? null : in_array(strtolower($bpjs), ['true', '1', 'ya', 'yes'], true),
+                'layanan'      => $list('layanan'),
+                'asuransi'     => $list('asuransi'),
+                'foto'         => null,
+                'deskripsi'    => null,
             ];
         })->unique('id')->values()->all();
-    }
-
-    private function skorRelevansiNama(array $kata, string $nama): int
-    {
-        if (!$kata) return 0;
-
-        $namaNorm = $this->normKeyword($nama);
-        $namaKompak = str_replace(' ', '', $namaNorm);
-
-        $frasa = implode(' ', array_map(fn (array $v) => $v[0] ?? '', $kata));
-        $frasa = trim($frasa);
-        if ($frasa !== '' && (str_contains($namaNorm, $frasa) || str_contains($namaKompak, str_replace(' ', '', $frasa)))) {
-            return 300;
-        }
-
-        $cocokNama = 0;
-        foreach ($kata as $varian) {
-            $ketemu = false;
-            foreach ($varian as $v) {
-                if ($v === '') continue;
-                $kompak = preg_replace('/[^a-z0-9]/', '', $v);
-                if (str_contains($namaNorm, $v) || ($kompak !== '' && str_contains($namaKompak, $kompak))) {
-                    $ketemu = true;
-                    break;
-                }
-            }
-            if ($ketemu) $cocokNama++;
-        }
-
-        if ($cocokNama === count($kata)) return 200;
-        if ($cocokNama > 0) return 100 + $cocokNama;
-        return 0;
     }
 }

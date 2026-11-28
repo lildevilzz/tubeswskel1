@@ -455,7 +455,7 @@ class DokterSemantic
             ->throw()
             ->json('results.bindings', []);
 
-        $menit = (int) config('services.jena.cache_menit', 10);
+        $menit = (int) config('services.jena.cache_menit', 20);
 
         return $menit > 0
             ? Cache::remember('sparql_dokter:' . md5($query), now()->addMinutes($menit), $ambil)

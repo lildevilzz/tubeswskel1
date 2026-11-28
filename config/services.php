@@ -40,7 +40,7 @@ return [
             'JENA_DATA_NS',
             'https://XtraHealth.id/rs-sumut/data/'
         ),
-        'cache_menit' => env('JENA_CACHE_MENIT', 10),
+        'cache_menit' => env('JENA_CACHE_MENIT', 30),
     ],
 
     // GOOGLE MAPS API

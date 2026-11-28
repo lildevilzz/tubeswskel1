@@ -129,8 +129,6 @@
                         <span>Urutkan Terdekat (GPS)</span>
                     </label>
                 </div>
-
-                <span class="sc-micro-note">Spesialis dicocokkan dengan data RDF &bull; BPJS &amp; asuransi berlaku bersamaan jika keduanya dipilih.</span>
             </div>
 
             <p id="gps-status" role="status" aria-live="polite" class="mt-2 text-xs text-slate-500 empty:hidden"></p>
