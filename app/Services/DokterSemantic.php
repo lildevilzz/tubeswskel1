@@ -10,11 +10,6 @@ class DokterSemantic
     public ?string $queryCari = null;
     public ?string $queryHitung = null;
 
-    // =====================================================================
-    // API PUBLIK
-    // =====================================================================
-
-    /** Pencarian + paginasi dokter (nama, spesialisasi, rumah sakit, lokasi, hari praktik). */
     public function cariHalaman(array $filter = [], int $halaman = 1, int $perHalaman = 12): array
     {
         $perHalaman = max(1, $perHalaman);
