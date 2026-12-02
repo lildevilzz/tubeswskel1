@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\RSSemantic;
+use App\Services\DokterSemantic;
 use App\Services\SIRANAPService;
 use App\Services\WikidataService;
 use Illuminate\Http\Request;
@@ -235,7 +236,6 @@ class RumahSakitController extends Controller
          * Query disediakan untuk kebutuhan debug/demo.
          */
         $sparql = $semantic->queryCari;
-        $sparqlCount = $semantic->queryHitung;
 
         return view(
             'rumah-sakit.index',
@@ -245,8 +245,7 @@ class RumahSakitController extends Controller
                 'filter',
                 'opsi',
                 'adaFilter',
-                'sparql',
-                'sparqlCount'
+                'sparql'
             )
         );
     }
@@ -258,7 +257,8 @@ class RumahSakitController extends Controller
         string $id,
         RSSemantic $semantic,
         SIRANAPService $siranap,
-        WikidataService $wikidata
+        WikidataService $wikidata,
+        DokterSemantic $dokterService
     ) {
         /*
          * ============================================================
@@ -348,6 +348,14 @@ class RumahSakitController extends Controller
             }
         }
 
+        $dokterList = [];
+
+        try {
+            $dokterList = $dokterService->berdasarkanRumahSakit($id, 100);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return view(
             'rumah-sakit.show',
             compact(
@@ -355,8 +363,10 @@ class RumahSakitController extends Controller
                 'kamar',
                 'errorKamar',
                 'infoKota',
-                'jumlahRsWilayah'
+                'jumlahRsWilayah',
+                'dokterList'
             )
         );
+
     }
 }

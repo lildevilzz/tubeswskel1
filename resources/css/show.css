@@ -845,3 +845,79 @@
     background: #f8fafc;
     margin-top: 30px;
 }
+
+.sc-extra-stack {
+    display: grid;
+    gap: 20px;
+    align-content: start;
+}
+
+.sc-extra-card--full {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.sc-tag-list--scroll {
+    max-height: 500px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.sc-tag-list--scroll-lg {
+    max-height: 680px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.sc-tag-item--link {
+    text-decoration: none;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.sc-tag-sub {
+    font-size: 0.78em;
+    opacity: 0.78;
+}
+
+.sc-tag-list--scroll,
+.sc-tag-list--scroll-lg {
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin; /* Firefox */
+    scrollbar-color: rgba(54, 39, 126, 0.95) transparent; /* thumb track */
+}
+
+.sc-tag-list--scroll {
+    max-height: 450px;
+}
+
+.sc-tag-list--scroll-lg {
+    max-height: 680px;
+}
+
+/* Chrome, Edge, Safari */
+.sc-tag-list--scroll::-webkit-scrollbar,
+.sc-tag-list--scroll-lg::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+}
+
+.sc-tag-list--scroll::-webkit-scrollbar-track,
+.sc-tag-list--scroll-lg::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.sc-tag-list--scroll::-webkit-scrollbar-thumb,
+.sc-tag-list--scroll-lg::-webkit-scrollbar-thumb {
+    background-color: rgba(100, 116, 139, 0.32);
+    border-radius: 999px;
+}
+
+.sc-tag-list--scroll:hover::-webkit-scrollbar-thumb,
+.sc-tag-list--scroll-lg:hover::-webkit-scrollbar-thumb {
+    background-color: rgba(100, 116, 139, 0.6);
+}

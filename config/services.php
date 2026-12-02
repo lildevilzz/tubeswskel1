@@ -1,4 +1,3 @@
-
 <?php
 
 return [
@@ -41,12 +40,22 @@ return [
             'JENA_DATA_NS',
             'https://XtraHealth.id/rs-sumut/data/'
         ),
-        'cache_menit' => env('JENA_CACHE_MENIT', 10),
+        'cache_menit' => env('JENA_CACHE_MENIT', 30),
     ],
 
     // GOOGLE MAPS API
     'google_maps' => [
         'key' => env('GOOGLE_MAPS_API_KEY'),
+    ],
+
+    // GROQ AI - XTRABOT
+    'groq' => [
+        'api_key' => env('GROQ_API_KEY'),
+        'model' => env('GROQ_MODEL', 'openai/gpt-oss-120b'),
+        'url' => env(
+            'GROQ_URL',
+            'https://api.groq.com/openai/v1/chat/completions'
+        ),
     ],
 
 ];
