@@ -101,7 +101,7 @@
                 {{ $jumlahHari > 0 ? $jumlahHari . ' Hari Praktik' : 'Jadwal Tersedia' }}
             </span>
 
-          
+
         </div>
 
         <div class="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
@@ -123,18 +123,80 @@
         </a>
         @if (!empty($d['rsId']))
             <a href="{{ route('rumah-sakit.show', $d['rsId']) }}"
-               class="flex-1 rounded-lg border border-brand px-3 py-2 text-center text-sm font-semibold text-brand transition hover:bg-brand/5">
+               class="flex flex-1 items-center justify-center rounded-lg border border-brand px-3 py-2 text-center text-sm font-semibold text-brand transition hover:bg-brand/5">
                 Profil RS
             </a>
         @endif
     </div>
 </article>
-                    @endforeach 
+                    @endforeach
                 </div>
 
-                <div class="mt-8">
-                    {{ $dokter->links() }}
-                </div>
+                {{-- Pagination: simpel, flat, warna ngikutin palet situs (brand + gray) --}}
+                <nav aria-label="Navigasi halaman daftar dokter"
+                     class="mt-8 flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-xs text-gray-500">
+                        Menampilkan
+                        <span class="font-semibold text-gray-700">{{ $dokter->firstItem() }}</span>
+                        –
+                        <span class="font-semibold text-gray-700">{{ $dokter->lastItem() }}</span>
+                        dari {{ number_format($dokter->total(), 0, ',', '.') }} dokter
+                    </p>
+
+                    <div class="flex items-center gap-1.5">
+                        @php
+                            $halAktif = $dokter->currentPage();
+                            $halAkhir = $dokter->lastPage();
+                            $mulai = max(1, $halAktif - 1);
+                            $akhir = min($halAkhir, $halAktif + 1);
+                        @endphp
+
+                        {{-- Tombol sebelumnya --}}
+                        @if ($dokter->onFirstPage())
+                            <span class="inline-flex h-9 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-400">‹ Sebelumnya</span>
+                        @else
+                            <a href="{{ $dokter->previousPageUrl() }}" rel="prev"
+                               class="inline-flex h-9 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-600 transition hover:border-brand hover:text-brand">‹ Sebelumnya</a>
+                        @endif
+
+                        {{-- Halaman pertama + ellipsis kiri --}}
+                        @if ($mulai > 1)
+                            <a href="{{ $dokter->url(1) }}"
+                               class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 transition hover:border-brand hover:text-brand">1</a>
+                            @if ($mulai > 2)
+                                <span class="px-1 text-xs text-gray-400">…</span>
+                            @endif
+                        @endif
+
+                        {{-- Nomor halaman --}}
+                        @for ($halaman = $mulai; $halaman <= $akhir; $halaman++)
+                            @if ($halaman === $halAktif)
+                                <span aria-current="page"
+                                      class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-brand bg-brand text-xs font-semibold text-white">{{ $halaman }}</span>
+                            @else
+                                <a href="{{ $dokter->url($halaman) }}"
+                                   class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 transition hover:border-brand hover:text-brand">{{ $halaman }}</a>
+                            @endif
+                        @endfor
+
+                        {{-- Halaman terakhir + ellipsis kanan --}}
+                        @if ($akhir < $halAkhir)
+                            @if ($akhir < $halAkhir - 1)
+                                <span class="px-1 text-xs text-gray-400">…</span>
+                            @endif
+                            <a href="{{ $dokter->url($halAkhir) }}"
+                               class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 transition hover:border-brand hover:text-brand">{{ $halAkhir }}</a>
+                        @endif
+
+                        {{-- Tombol berikutnya --}}
+                        @if ($dokter->hasMorePages())
+                            <a href="{{ $dokter->nextPageUrl() }}" rel="next"
+                               class="inline-flex h-9 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-600 transition hover:border-brand hover:text-brand">Berikutnya ›</a>
+                        @else
+                            <span class="inline-flex h-9 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-400">Berikutnya ›</span>
+                        @endif
+                    </div>
+                </nav>
             @endif
         </section>
 
